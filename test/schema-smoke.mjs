@@ -1,10 +1,16 @@
 // schema-smoke.mjs — 用宿主真实的 @deepseek-ai/schemastery 构造本插件 Config，
 // 断言：① 构造不抛错（否则降级 looseConfig → volatile 全丢 → 设置页读写挂）；② 所有预期
 // volatile 字段确实被投影出来；③ 默认值可被 schema 校验通过。
-import { createRequire } from "node:module"`nimport { fileURLToPath } from "node:url"
+import { createRequire } from "node:module"
+import { fileURLToPath } from "node:url"
 import path from "node:path"
 
-const profile = process.argv[2] || "C:/Users/胡培鑫/.dsh/profiles/desktop"
+// 用法：node test/schema-smoke.mjs [profileDir] [pluginDir]
+// profileDir 默认取 DSH_HOME 的 desktop profile（用于解析宿主真实的 @deepseek-ai/schemastery）；
+// pluginDir 默认本仓库根。
+const profile = process.argv[2]
+  || process.env.DSH_PROFILE_DIR
+  || "C:/Users/胡培鑫/.dsh/profiles/desktop"
 const pkgDir = process.argv[3] || path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const req = createRequire(path.join(profile, "package.json"))
 const z = req("@deepseek-ai/schemastery")
