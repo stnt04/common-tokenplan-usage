@@ -1,3 +1,26 @@
+## 4.0.2
+
+### 改进（基于真实账号实测）
+- **千问额度改为精确值**：实测 `usage` 接口除百分比外还直接返回绝对额度
+  `per1MonthUsedCredits` / `per1MonthTotalCredits`（以及 per1Week / per5Hour 同族字段）。
+  原先只能拿 `quota-config` 档位额度 × 百分比折算；现在**优先用同源同刻的绝对额度**，
+  `quota-config` 退为兜底。剩余量因此不再是估算值。
+- 界面按数据来源显示不同措辞：精确值「剩余 X / Y Cr」，折算值「约剩 X / Y Cr」，一眼可辨。
+- 新增派生字段 `aliQuota.used`（各窗口已用额度）与 `aliQuota.exact`（是否精确）。
+
+### 实测记录（真账号，2026-12-09）
+- 套餐：`essential`（Essential），`per1MonthTotalCredits = 45000`，账期至 2027-01-08。
+- 当前账期只回月度窗口，周 / 5 小时窗口无读数 → 三环里只亮月环（符合「真回读数才造环」原则）。
+
+---
+
+### Improved (English)
+- Qwen quota is now **exact**: the `usage` payload also carries absolute credits
+  (`per1MonthUsedCredits` / `per1MonthTotalCredits`), so remaining is taken from the same
+  response instead of being derived from `quota-config` (now a fallback only).
+- UI wording distinguishes exact ("X / Y Cr left") from derived ("~X / Y Cr left").
+- New derived fields `aliQuota.used` and `aliQuota.exact`.
+
 ## 4.0.1
 
 ### 修复（重要）

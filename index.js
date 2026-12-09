@@ -120,6 +120,8 @@ const AliWindowNums = z.object({
 const AliQuota = z.object({
   limits: AliWindowNums.default({}),
   remaining: AliWindowNums.default({}),
+  used: AliWindowNums.default({}),
+  exact: z.boolean().default(false),
   denominatorFailed: z.boolean().default(false),
 })
 

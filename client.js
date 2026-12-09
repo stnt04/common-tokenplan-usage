@@ -942,6 +942,11 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
     var s = (Math.round(n * 100) / 100).toFixed(2);
     return s.replace(/\.?0+$/, '');
   }
+  // 千问额度文本：exact（usage 自带绝对额度）→ 不加「约」；否则标注为折算值
+  function aliLeftText(value, t, rem, lim) {
+    var exact = (value && value.aliQuota && value.aliQuota.exact) === true;
+    return t(exact ? 'ali.leftExactOf' : 'ali.leftOf', { left: crText(rem), total: crText(lim) });
+  }
   // null/undefined/NaN 一律 '--'（Number(null) === 0、isFinite(null) === true，
   // 绝不能把「没读数」显示成 0 —— 先显式判空再判数值）
   // -1 = 宿主侧「无读数」哨兵（Config schema 不用 nullable），与 null/undefined/NaN 同样显示 --
@@ -1045,6 +1050,7 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       'ali.spec': '档位：',
       'ali.until': '订阅至：',
       'ali.leftOf': '约剩 {left} / {total} Cr',
+      'ali.leftExactOf': '剩余 {left} / {total} Cr',
       'ali.denominatorFailed': 'quota-config 未取到：百分比为官方直给，剩余 Credits 暂不折算',
       'ali.estimateHint': '剩余 Credits = 档位额度 × (1 − 官方已用比例)，为折算值；百分比为官方直给',
       'field.ccKey': 'Command Code API Key（可选覆盖）',
@@ -1330,6 +1336,7 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       'ali.spec': 'Tier: ',
       'ali.until': 'Subscription until: ',
       'ali.leftOf': '~{left} / {total} Cr left',
+      'ali.leftExactOf': '{left} / {total} Cr left',
       'ali.denominatorFailed': 'quota-config unavailable: percentages are official; credits-left not derived for now',
       'ali.estimateHint': 'Credits left = tier quota × (1 − official used ratio), a derived value; percentages are official',
       'field.ccKey': 'Command Code API key (optional override)',
@@ -2437,7 +2444,7 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
               rows.push(React.createElement('div', { className: 'ocgu-quota-line', key: w.key },
                 React.createElement('span', { className: 'ocgu-quota-name' }, t('win.' + w.key)),
                 React.createElement('span', { className: 'ocgu-quota-val' },
-                  t('ali.leftOf', { left: crText(rem), total: crText(lim) }))));
+                  aliLeftText(value, t, rem, lim))));
             });
             if (!rows.length) {
               rows.push(React.createElement('div', { className: 'ocgu-hint', style: { fontSize: '10px' } },
@@ -3854,7 +3861,7 @@ function SettingsPage(props) {
               return React.createElement('span', { className: 'ocgu-qset-cell', key: w.key },
                 React.createElement('span', { className: 'ocgu-qset-lb' }, t('win.' + w.key)),
                 hasNum(rem) && hasNum(lim)
-                  ? t('ali.leftOf', { left: crText(rem), total: crText(lim) })
+                  ? aliLeftText(value, t, rem, lim)
                   : '--');
             }))),
         React.createElement('div', { className: 'ocgu-hint', style: { marginTop: '6px' } },

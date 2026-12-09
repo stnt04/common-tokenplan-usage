@@ -35,10 +35,12 @@ const MIN_INTERVAL_MS = 1200
 
 // 窗口定义：usage 字段 → 插件统一窗口键 + quota-config 档位字段
 // （magpie WINDOWS 同款；「一条计量只在该窗口真回读数时才存在」——xinghe 原则）
+// 4.0.2：实测 usage 响应**自带绝对额度**（per1MonthUsedCredits / per1MonthTotalCredits），
+// 比从 quota-config 折算更准，因此优先用它们，quota-config 退为兜底。
 export const ALI_WINDOWS = [
-  { field: "per5HourPercentage", reset: "per5HourResetTime", quota: "five_hour", key: "rolling" },
-  { field: "per1WeekPercentage", reset: "per1WeekResetTime", quota: "weekly", key: "weekly" },
-  { field: "per1MonthPercentage", reset: "per1MonthResetTime", quota: "monthly", key: "monthly" },
+  { field: "per5HourPercentage", reset: "per5HourResetTime", quota: "five_hour", usedField: "per5HourUsedCredits", totalField: "per5HourTotalCredits", key: "rolling" },
+  { field: "per1WeekPercentage", reset: "per1WeekResetTime", quota: "weekly", usedField: "per1WeekUsedCredits", totalField: "per1WeekTotalCredits", key: "weekly" },
+  { field: "per1MonthPercentage", reset: "per1MonthResetTime", quota: "monthly", usedField: "per1MonthUsedCredits", totalField: "per1MonthTotalCredits", key: "monthly" },
 ]
 
 const PLAN_TITLES = { lite: "Lite", essential: "Essential", standard: "Standard", pro: "Pro" }
@@ -186,6 +188,8 @@ export function buildAliSnapshot(usage, subscription, quota) {
   // 数值一律 -1 哨兵 = 无读数（宿主 Config 不用 nullable，见 index.js；0 是合法值）
   const limits = { rolling: -1, weekly: -1, monthly: -1 }
   const remaining = { rolling: -1, weekly: -1, monthly: -1 }
+  const used = { rolling: -1, weekly: -1, monthly: -1 }
+  let exact = false
   let any = false
   for (const def of ALI_WINDOWS) {
     // 「一条计量只在该窗口真回读数时才存在」：字段缺席/为 null 一律不造环
@@ -198,10 +202,20 @@ export function buildAliSnapshot(usage, subscription, quota) {
       percent: Math.round(ratio * 1000) / 10,
       resetsAt: toIsoMs(usage[def.reset]),
     }
-    const limit = specQuota ? numberOr(specQuota[def.quota]) : null
+    // 优先 usage 自带的绝对额度（精确，且与百分比同源同刻）；缺失才回退 quota-config
+    const uTotal = numberOr(usage[def.totalField])
+    const uUsed = numberOr(usage[def.usedField])
+    const qLimit = specQuota ? numberOr(specQuota[def.quota]) : null
+    const limit = (uTotal !== null && uTotal > 0) ? uTotal : qLimit
     if (limit !== null && limit > 0) {
       limits[def.key] = limit
-      remaining[def.key] = Math.max(0, (1 - ratio) * limit)
+      if (uUsed !== null) {
+        used[def.key] = uUsed
+        remaining[def.key] = Math.max(0, limit - uUsed)
+        exact = true
+      } else {
+        remaining[def.key] = Math.max(0, (1 - ratio) * limit)
+      }
     }
   }
   if (!any) throw aliError("invalid", "千问没有返回可用的 Token Plan 额度窗口")
@@ -219,8 +233,11 @@ export function buildAliSnapshot(usage, subscription, quota) {
     quota: {
       limits,
       remaining,
+      used,
+      // true = 剩余量来自 usage 自带的绝对额度（精确）；false = 由档位额度×比例折算
+      exact,
       // quota-config 偶发超时（xinghe 实测）：百分比照报，折算标失败，绝不拿孤立配置值造数
-      denominatorFailed: !specQuota,
+      denominatorFailed: !specQuota && !exact,
     },
   }
 }
