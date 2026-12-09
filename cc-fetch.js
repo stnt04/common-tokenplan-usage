@@ -111,11 +111,12 @@ export function parseCredits(json) {
   const weekly = normalizeWindow(pickWindow(wl || {}, ["weekly", "week"]))
   return {
     credits: {
-      monthlyLeft: num(c.monthlyCredits) ?? num(c.monthly_credits),
-      purchased: num(c.purchasedCredits) ?? num(c.purchased_credits),
-      free: num(c.freeCredits) ?? num(c.free_credits),
+      // -1 哨兵 = 上游没给读数（宿主 Config 不用 nullable，见 index.js；0 是合法值＝额度用光）
+      monthlyLeft: num(c.monthlyCredits) ?? num(c.monthly_credits) ?? -1,
+      purchased: num(c.purchasedCredits) ?? num(c.purchased_credits) ?? -1,
+      free: num(c.freeCredits) ?? num(c.free_credits) ?? -1,
       belowThreshold: c.belowThreshold === true,
-      creditThreshold: num(c.creditThreshold),
+      creditThreshold: num(c.creditThreshold) ?? -1,
     },
     limited: wl ? wl.limited === true : false,
     exceededWindow: wl ? str(wl.exceeded) : "",
@@ -149,11 +150,11 @@ export function buildCcSnapshot(creditsParsed, sub, whoami) {
   const planId = (sub && sub.planId) || creditsParsed.planIdFallback || ""
   const info = planInfo(planId)
   const monthlyLeft = creditsParsed.credits.monthlyLeft
-  const monthlyTotal = info ? info.monthlyCredits : null
+  const monthlyTotal = info ? info.monthlyCredits : -1
   // 月度环：只有「已知套餐总额 + 剩余读数」同时在场才折算；未知套餐不猜（空态环，
   // 且不带 resetsAt —— 否则客户端会把空环画成 0% 的「真读数」）
   let monthly = { status: "", percent: 0, resetsAt: "" }
-  if (monthlyTotal !== null && monthlyTotal > 0 && monthlyLeft !== null) {
+  if (monthlyTotal > 0 && monthlyLeft >= 0) {
     const used = Math.min(monthlyTotal, Math.max(0, monthlyTotal - monthlyLeft))
     monthly = {
       status: "ok",

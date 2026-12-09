@@ -1,3 +1,29 @@
+## 4.0.1
+
+### 修复（重要）
+- **修复设置页读写全部报错、插件无法使用**：Config schema 里使用了 `z.number().nullable()`，而本宿主提供的
+  `@deepseek-ai/schemastery` **没有 `.nullable()` API**（实测 `typeof z.number().nullable === 'undefined'`），
+  构造 schema 时抛 `TypeError: z.number(...).nullable is not a function`；该异常被 `buildConfigSchema()`
+  的 try/catch 捕获后**静默降级为 `looseConfig`**，导致所有 `volatile` 元数据丢失 → 设置页无字段可读写 →
+  配置报错。现改用 `-1` 哨兵值表示「无读数」（与上游 `goModels[].go` 同风格），不再使用 `nullable`。
+  注意 `0` 是合法读数（额度用光），因此不能用 `0` 当缺失标记。
+- 客户端 `hasNum()` 同步识别 `-1` 哨兵，避免把「无读数」显示成 `-1 Cr`。
+- 同步修正 `cc-fetch.js` / `aliyun-fetch.js` 中相应返回值（`null` → `-1`）。
+
+### 测试
+- 新增 `test/schema-smoke.mjs`：用**宿主真实 schemastery** 构造本插件 Config，断言①不降级、
+  ②关键字段齐备、③全部 volatile、④空对象校验无 issues、⑤嵌套快照为 object schema。
+  修复前该测试复现 `TypeError`，修复后 75 字段全绿。
+
+---
+
+### Fixed (English)
+- Settings page failed with a config error and the plugin was unusable: the Config schema used
+  `z.number().nullable()`, but the host's `@deepseek-ai/schemastery` has no `.nullable()` API, so schema
+  construction threw and was silently downgraded to `looseConfig` — dropping every `volatile` marker, which
+  breaks all settings read/write. Now uses a `-1` sentinel for "no reading" (`0` is a legal value = exhausted).
+- Client `hasNum()` recognizes the `-1` sentinel; fetch modules return `-1` instead of `null`.
+- New `test/schema-smoke.mjs` validates the real Config against the host schemastery.
 ## 4.0.0（多订阅 fork：common-tokenplan-usage）
 
 > 本版本起为本地 fork（包名 `common-tokenplan-usage`，loader 行 id / 设置 ns 改为 `common-tokenplan-usage`），

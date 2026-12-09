@@ -109,7 +109,7 @@ ok("buildCcSnapshot：未知套餐 → 月环空态（无 status/resetsAt，客�
   const parsed = parseCredits({ ...CREDITS_OK, credits: { ...CREDITS_OK.credits, planId: "individual-mystery" } })
   const snap = buildCcSnapshot(parsed, parseSubscription({ data: { ...SUB_OK.data, planId: "individual-mystery" } }), null)
   assert.deepEqual(snap.usage.monthly, { status: "", percent: 0, resetsAt: "" })
-  assert.equal(snap.plan.monthlyTotal, null)
+  assert.equal(snap.plan.monthlyTotal, -1)   // -1 哨兵 = 未知套餐不折算
   assert.equal(snap.credits.monthlyLeft, 18.5)  // credits 原值照显
 })
 
@@ -200,14 +200,14 @@ ok("buildAliSnapshot：旧周度形态 + 5h 配置值不造环（真回读数才
   assert.equal(snap.usage.weekly.percent, 50)
   assert.deepEqual(snap.usage.rolling, { status: "", percent: 0, resetsAt: "" })
   assert.equal(snap.quota.limits.weekly, 1000)
-  assert.equal(snap.quota.remaining.rolling, null)
+  assert.equal(snap.quota.remaining.rolling, -1)   // -1 哨兵 = 无读数
 })
 
 ok("buildAliSnapshot：quota-config 缺失 → denominatorFailed（百分比照报）", () => {
   const snap = buildAliSnapshot(USAGE_MONTHLY, SUB_MONTHLY, null)
   assert.equal(snap.usage.monthly.percent, 39)
   assert.equal(snap.quota.denominatorFailed, true)
-  assert.equal(snap.quota.remaining.monthly, null)
+  assert.equal(snap.quota.remaining.monthly, -1)   // -1 哨兵 = 无读数
 })
 
 ok("buildAliSnapshot：全窗口无读数 → invalid 抛错（绝不静默画 0）", () => {

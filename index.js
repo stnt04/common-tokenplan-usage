@@ -91,16 +91,17 @@ const CcPlan = z.object({
   periodStart: z.string().default(""),
   periodEnd: z.string().default(""),
   cancelAtPeriodEnd: z.boolean().default(false),
-  monthlyTotal: z.number().nullable().default(null),
+  monthlyTotal: z.number().default(-1),
 })
-// nullable 数字：null = 上游没给读数（界面显示 --，绝不当 0）
+// -1 哨兵 = 上游没给读数（界面显示 --；本宿主 schemastery 无 .nullable()，4.0.1 起禁用 nullable，
+// 否则整个 Config 构造失败降级 looseConfig → volatile 元数据丢失 → 设置页读写全挂；0 是合法读数）
 const CcCredits = z.object({
-  monthlyLeft: z.number().nullable().default(null),
-  purchased: z.number().nullable().default(null),
-  free: z.number().nullable().default(null),
-  monthlyTotal: z.number().nullable().default(null),
+  monthlyLeft: z.number().default(-1),
+  purchased: z.number().default(-1),
+  free: z.number().default(-1),
+  monthlyTotal: z.number().default(-1),
   belowThreshold: z.boolean().default(false),
-  creditThreshold: z.number().nullable().default(null),
+  creditThreshold: z.number().default(-1),
 })
 
 // ── 阿里云·千问 Token Plan 派生快照（aliyun-fetch.js buildAliyunSnapshot 的形状）──
@@ -109,12 +110,12 @@ const AliPlan = z.object({
   name: z.string().default(""),
   status: z.string().default(""),
   endTime: z.string().default(""),
-  remainingDays: z.number().nullable().default(null),
+  remainingDays: z.number().default(-1),
 })
 const AliWindowNums = z.object({
-  rolling: z.number().nullable().default(null),
-  weekly: z.number().nullable().default(null),
-  monthly: z.number().nullable().default(null),
+  rolling: z.number().default(-1),
+  weekly: z.number().default(-1),
+  monthly: z.number().default(-1),
 })
 const AliQuota = z.object({
   limits: AliWindowNums.default({}),

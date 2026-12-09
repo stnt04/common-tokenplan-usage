@@ -183,8 +183,9 @@ export function buildAliSnapshot(usage, subscription, quota) {
   const spec = isRecord(subscription) && typeof subscription.specCode === "string" ? subscription.specCode.trim() : ""
   const specQuota = isRecord(quota) ? (quota[spec] || quota[String(spec).toLowerCase()] || null) : null
   const windows = { rolling: { status: "", percent: 0, resetsAt: "" }, weekly: { status: "", percent: 0, resetsAt: "" }, monthly: { status: "", percent: 0, resetsAt: "" } }
-  const limits = { rolling: null, weekly: null, monthly: null }
-  const remaining = { rolling: null, weekly: null, monthly: null }
+  // 数值一律 -1 哨兵 = 无读数（宿主 Config 不用 nullable，见 index.js；0 是合法值）
+  const limits = { rolling: -1, weekly: -1, monthly: -1 }
+  const remaining = { rolling: -1, weekly: -1, monthly: -1 }
   let any = false
   for (const def of ALI_WINDOWS) {
     // 「一条计量只在该窗口真回读数时才存在」：字段缺席/为 null 一律不造环
@@ -205,7 +206,7 @@ export function buildAliSnapshot(usage, subscription, quota) {
   }
   if (!any) throw aliError("invalid", "千问没有返回可用的 Token Plan 额度窗口")
   const endTime = isRecord(subscription) ? toIsoMs(subscription.endTime) : ""
-  const remainingDays = isRecord(subscription) ? numberOr(subscription.remainingDays) : null
+  const remainingDays = isRecord(subscription) ? (numberOr(subscription.remainingDays) ?? -1) : -1
   return {
     usage: windows,
     plan: {

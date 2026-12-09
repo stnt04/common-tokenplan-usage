@@ -944,7 +944,8 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
   }
   // null/undefined/NaN 一律 '--'（Number(null) === 0、isFinite(null) === true，
   // 绝不能把「没读数」显示成 0 —— 先显式判空再判数值）
-  function hasNum(v) { return v !== null && v !== undefined && v !== '' && isFinite(Number(v)); }
+  // -1 = 宿主侧「无读数」哨兵（Config schema 不用 nullable），与 null/undefined/NaN 同样显示 --
+  function hasNum(v) { return v !== null && v !== undefined && v !== '' && Number(v) !== -1 && isFinite(Number(v)); }
   function crText(v) {
     if (!hasNum(v)) return '--';
     return creditsText(Number(v));
