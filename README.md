@@ -12,6 +12,17 @@ A local fork of [verneuil/dsh-opencode-go-usage](https://github.com/verneuil/dsh
 
 ---
 
+> [!NOTE]
+> **About this repository**
+>
+> I liked the look of the original plugin ([dsh-opencode-go-usage](https://github.com/verneuil/dsh-opencode-go-usage)) but it lacked the providers I actually use, so I had an AI build this fork on top of it.
+>
+> **It lives on GitHub only to make install and update convenient — this is a personal-use plugin.** It is not a product: no maintenance commitment, no guarantee that upstream API changes get followed promptly, and no liability for how you use it. If you happen to use the same subscriptions, help yourself.
+>
+> 中文：我很喜欢原插件的样式，但它缺少我常用的供应商，所以让 AI 写了这个插件；放在 GitHub 只是为了安装和更新方便，本插件完全自用。
+
+---
+
 An unofficial DeepSeek Harness plugin that folds **DeepSeek official balance**, **three subscription usage windows** (5 h / weekly / monthly) and **quota left** into one floating pill — click to refresh, drag-to-anchor, hover for the detail popover, and **switch which subscription the rings show with one click**.
 
 ## What this fork changes

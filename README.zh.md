@@ -12,6 +12,17 @@
 
 ---
 
+> [!NOTE]
+> **关于这个仓库**
+>
+> 我很喜欢原插件（[dsh-opencode-go-usage](https://github.com/verneuil/dsh-opencode-go-usage)）的样式，但它缺少我常用的几个供应商，所以让 AI 在它基础上写了这个插件。
+>
+> **放在 GitHub 上只是为了安装和更新方便，本插件完全自用**——不是正式产品，不承诺维护节奏、不保证接口变更后及时跟进，也不对任何使用后果负责。如果你也在用同样的订阅，欢迎自取。
+>
+> English: I liked the original plugin's look but it lacked the providers I actually use, so I had an AI build this fork on top of it. It is on GitHub **only for convenient install/update — this is a personal-use plugin**, not a product.
+
+---
+
 一个非官方的 [DeepSeek Harness](https://github.com/deepseek-ai) 插件：把 **DeepSeek 官方余额**、**三个 Coding/Token 订阅的用量窗口**（5 小时 / 本周 / 本月）与**额度剩余**收进同一个悬浮胶囊 —— 点一下即刷新、可拖动吸附、悬停展开详情浮层，**三环显示哪个订阅随时一键切换**。
 
 ## 目录
