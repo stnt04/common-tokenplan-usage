@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "多订阅余量查询",
+    "description": "浮窗显示 DeepSeek 余额或当前源额度剩余，以及 OpenCode Go / Command Code / 千问 Token Plan 的 5 小时 / 本周 / 本月用量；三源一键切换，凭据各自配置。"
+  }
+}

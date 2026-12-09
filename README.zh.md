@@ -1,0 +1,157 @@
+<div align="center">
+
+<img src="assets/icon.png" width="96" height="96" alt="多订阅余量查询 icon" />
+
+# 多订阅余量查询（dsh-multi-usage）
+
+**一个浮窗看三个订阅：OpenCode Go / Command Code / 阿里云·千问 Token Plan —— 三环进度 + 一键切换 + 各自配 Key**
+
+基于 [verneuil/dsh-opencode-go-usage](https://github.com/verneuil/dsh-opencode-go-usage) v3.6.5 的本地 fork（MIT），上游全部功能保留。
+
+</div>
+
+---
+
+一个非官方的 [DeepSeek Harness](https://github.com/deepseek-ai) 插件：把 **DeepSeek 官方余额**、**三个 Coding/Token 订阅的用量窗口**（5 小时 / 本周 / 本月）与**额度剩余**收进同一个悬浮胶囊 —— 点一下即刷新、可拖动吸附、悬停展开详情浮层，**三环显示哪个订阅随时一键切换**。
+
+## 目录
+
+- [本 fork 相对上游的变化](#本-fork-相对上游的变化) · [安装](#安装) · [从原插件迁移](#从原插件迁移)
+- [三个订阅的数据来源与口径](#三个订阅的数据来源与口径) · [凭据配置](#凭据配置)
+- [新增配置项](#新增配置项) · [已知限制与免责声明](#已知限制与免责声明) · [参考实现](#参考实现)
+
+## 本 fork 相对上游的变化
+
+**保留（零改动）**：三环浮窗 / 悬停浮层 / 预计用量走势 / 拖动吸附 / 配色体系 / 中英双语 / OCG 模型配额折算 / USD-CNY 汇率 / 四路兜底与抗抖动重试，全部沿用上游 3.6.5。
+
+**新增**：
+
+1. **Command Code 订阅**：5 小时 / 本周窗口（官方 windowLimits，Credits），月度环按社区 planId 映射折算，套餐 / 剩余 Credits / 账期 / 账号显示在浮层与设置页。
+2. **阿里云·千问 Token Plan（个人版）**：控制台 Cookie 会话读取官方已用比例（月 / 周 / 5 小时，按账期实际返回），剩余 Credits 按档位额度折算并标注口径。
+3. **单源激活 + 一键切换**：设置页「用量数据」顶部与悬停浮层顶部各有一个三段切换器（OCG / CC / 千问）；每轮只拉「激活源 + DeepSeek 余额」，各源的历史快照独立保留，切回时不丢数。
+4. **四路凭据各自配置**：OpenCode Go Key、DeepSeek Key（原有）+ Command Code Key、千问 Cookie（+ 可选 sec_token 兜底）；每路都是「手动填写 → DSH 凭据库 → 环境变量」三级解析。
+
+## 安装
+
+DSH 里打开 **插件管理 → 安装插件 → 粘贴本目录的绝对路径**（或把目录复制到你自己的本地包仓库路径）：
+
+```
+github:stnt04/common-tokenplan-usage
+```（仓库公开时可直接安装）
+
+或粘贴本地目录绝对路径：
+
+```
+D:\DSH\2026-12-09-dsh-multi-usage\dsh-multi-usage
+```
+
+> 本包 loader 行 id 为 `multi-usage`，与上游 `opencode-go-usage` 是两个条目：**两者同装会出现两个浮窗**，建议装新卸旧（设置 → 插件 → 删除旧条目）。
+
+## 从原插件迁移
+
+设置 ns 随行 id 改名，旧配置不会自动带过来。需要手动迁移的项（都在设置页里）：
+
+| 旧（opencode-go-usage） | 新（multi-usage） |
+| --- | --- |
+| OpenCode Go / DeepSeek 两把 Key | 通用设置 → 同名两栏，重新填一遍（或改用凭据库则自动可见） |
+| 浮窗位置 / 配色 / 极简模式等 | 设置页重设；旧插件「通用 → 导出配置」的 JSON 也能直接导入本插件（键兼容，多出的 `activeProvider` 缺省为 opencode） |
+
+DSH 凭据库里已有 `OPENCODE_GO_API_KEY` / `DEEPSEEK_API_KEY` 的话，新插件不填任何 Key 就能直接复用（留空 = 自动走凭据库）。
+
+## 三个订阅的数据来源与口径
+
+```
+GET https://opencode.ai/zen/go/v1/usage                # OpenCode Go 用量（Bearer）
+GET https://api.commandcode.ai/alpha/billing/credits   # Command Code：credits + 5h/周窗口（Bearer）
+GET https://api.commandcode.ai/alpha/billing/subscriptions   # Command Code：套餐 + 账期（Bearer）
+GET https://api.commandcode.ai/alpha/whoami            # Command Code：账号（尽力而为）
+GET  https://platform-home.qianwenai.com/tool/user/info.json          # 千问：sec_token（Cookie）
+POST https://cs-data.qianwenai.com/data/api.json?action=BroadScopeAspnGateway
+     # 内层 api = zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/{usage,subscription,quota-config}（Cookie）
+GET https://api.deepseek.com/user/balance              # DeepSeek 官方余额（Bearer，三源通用）
+GET https://opencode.ai/inference/go/v1/models         # OCG 模型表（公开）
+GET https://open.er-api.com/v6/latest/USD  等          # 汇率（免密钥）
+```
+
+**统一内部口径**：三个源都被折算成同一份 `{rolling, weekly, monthly}` 窗口快照（percent = **已用** 0~100、resetsAt = ISO），客户端三环 / 进度条 / 走势图 / 倒计时零口径差异；界面默认显示「已使用」，可切「剩余」。
+
+### OpenCode Go（上游原样）
+
+官方三窗口直给百分比；配额折算 = 模型 Go 档月度配额 × 月度已用比例（仅 OCG 源显示）。
+
+### Command Code
+
+- **5 小时 / 本周环**：官方 `windowLimits.fiveHour/weekly` 的 `used/cap`（Credits）→ 已用%；环旁余额显示「本月剩余 Credits」（官方 `credits.monthlyCredits` 直给）。
+- **月度环**：官方没有月度窗口端点 —— 按 planId 查**社区 KNOWN_PLANS 映射**（individual-go=10 / goat=70 / pro=30 / pro-v1=80 / max=150 / ultra=300 / teams-pro=40…）取月度总额，已用 = 总额 − 剩余；**未知套餐不猜**，月环留空、Credits 明细照显。重置时间取订阅的 `currentPeriodEnd`。
+- 字段做 snake_case / `data.` 信封 / 秒或毫秒时间戳的防御兼容。
+
+### 阿里云·千问 Token Plan（个人版，platform.qianwenai.com）
+
+- **窗口**：`tokenplan/personal/api/v2/usage` 返回 `per1MonthPercentage` / `per1WeekPercentage` / `per5HourPercentage`（0~1 小数，兼容 0~100）与对应 ResetTime；**2026-09 起新账期只回月度**，旧套餐回周/5h——真回读数的窗口才画环，缺席即空态。
+- **剩余 Credits**：`quota-config[specCode].{monthly,weekly,five_hour}` × (1−比例) 折算，界面明确标注「折算值」；`subscription.specCode` 给出档位（Lite / Essential / Standard / Pro）与到期日。
+- **quota-config 偶发超时**（参考实现实测）：官方百分比照常画环，折算行点名「分母未取到」。
+- Cookie 会话过期 / 抄错域（只有反爬 Cookie）/ 网关人机校验拒自定义 UA（因此请求固定用浏览器 UA）都有单独可操作提示。
+- **只支持千问平台个人版**：百炼控制台（bailian.console.aliyun.com）、国际站（qwencloud.com）、Team 版是不同网关/不同凭据，本 fork 未接。
+
+## 凭据配置
+
+每路凭据三级解析（优先级从高到低）：
+
+| 源 | 设置页字段 | DSH 凭据库名 | 环境变量 |
+| --- | --- | --- | --- |
+| OpenCode Go | `apiKey` | `OPENCODE_GO_API_KEY`（次选 `OPENCODE_API_KEY`） | — |
+| DeepSeek | `deepseekApiKey` | `DEEPSEEK_API_KEY` | — |
+| Command Code | `commandcodeApiKey` | `COMMANDCODE_API_KEY` | `COMMANDCODE_API_KEY` |
+| 千问 Cookie | `aliyunCookie`（整行） | `QIANWENAI_CONSOLE_COOKIE`（次选 `BAILIAN_CONSOLE_COOKIE`） | `QIANWENAI_CONSOLE_COOKIE` |
+| 千问 sec_token（可选兜底） | `aliyunSecToken` | — | — |
+
+**千问 Cookie 获取步骤**：浏览器登录 `platform.qianwenai.com` 的 Token Plan 用量页 → F12 Network → 刷新 → 点任一同域请求 → Request Headers → 复制**整行 Cookie** 粘贴到设置页。一般能用几周；报「会话已过期」时重新登录并重抄。
+
+**安全**：Key / Cookie 只存本机设置（secret 字段，界面只显示掩码；Cookie 掩码只有「已配置 + 长度」）；只发往上述固定主机；全部请求 `redirect: "error"`；错误文本不含 Cookie 原文；导出配置永远不含任何凭据。
+
+## 新增配置项
+
+| 字段 | 说明 |
+| --- | --- |
+| `activeProvider` | 激活源：`opencode`（默认）/ `commandcode` / `aliyun`；切源立即强制刷新 |
+| `commandcodeApiKey` | Command Code 手动 Key（secret），留空走凭据库 |
+| `aliyunCookie` / `aliyunSecToken` | 千问整行 Cookie / 可选 sec_token 兜底（均 secret） |
+| `ccKeyStatus` / `ccKeyHint` / `ccError` / `ccUsage` / `ccPlan` / `ccCredits` / `ccUserName` / `ccLimited` / `ccExceededWindow` | CC 派生快照（宿主写入，客户端只读） |
+| `aliKeyStatus` / `aliKeyHint` / `aliError` / `aliUsage` / `aliPlan` / `aliQuota` | 千问派生快照（同上） |
+
+浮窗左侧「额度剩余」跟随激活源：OCG = 模型配额折算（美元）；CC = 本月剩余 Credits；千问 = 本月剩余 Credits 折算（分母未取到时回退显示官方百分比）。
+
+## 稳健性
+
+沿用上游全部机制，另加：
+
+- **切源不丢数**：三个源各有一份 lastGood 快照（含重启后的配置回读），任一路失败只影响自己；
+- **Cookie 类错误不空转重试**：会话过期 / Cookie 无效属「要用户动手」的错误，不做网络抗抖动重试（避免对着死会话连打网关）；网络 / 超时 / 429 仍按 3/8/20/40s 阶梯重试；
+- **千问请求纪律**：串行 + ≥1.2s 节流、浏览器 UA、不跟随重定向、set-cookie 按域合并回写（会话滚动）。
+
+## 已知限制与免责声明
+
+- **非官方、逆向契约**：Command Code 与千问网关都没有公开冻结的 API 文档，字段与边界来自开源社区实测实现（见下）；上游改版时对应源会在界面**点名报错**，其余源不受影响。
+- **折算值标注**：CC 月度总额（planId 映射）与千问剩余 Credits（档位额度×比例）都是折算口径，界面小字已注明；百分比本身是官方直给。
+- **未经真账号端到端实测**：本 fork 的解析与降级路径已用离线单测 + 本地 mock 联调验证，但未用真实 Command Code Key / 千问 Cookie 跑通线上接口——首次使用时请以设置页报错提示为准反馈问题。
+- 使用风险自负；MIT 许可「原样」提供。
+
+## 测试（零出网）
+
+```
+node test/unit.test.mjs     # 25 项：解析/折算/信封/降级纯函数断言
+node test/mock.test.mjs     # 11 项：本地 HTTP mock 全链路联调（含 sec_token 链、cookie 滚动、节流）
+node test/i18n-check.mjs    # 文案键 zh/en 覆盖对称校验
+```
+
+（test\ 目录在插件包旁边：`D:\DSH\2026-12-09-dsh-multi-usage\test\`，不随插件安装。）
+
+## 参考实现（契约出处）
+
+- Command Code：[MAXeaglet/commandcode-usage](https://github.com/MAXeaglet/commandcode-usage)（worker.js + mock 响应形态）、[gaigaichao/dsh-commandcode-usage](https://github.com/gaigaichao/dsh-commandcode-usage)（DSH 宿主接线 + 凭据解析）
+- 千问 Token Plan：[magpie-community/plugins · qwen-token-plan-cookie](https://github.com/magpie-community/plugins/blob/main/packages/qwen-token-plan-cookie/index.mjs)（完整网关链）、[xinghe-1018/dsh-token-plan-quota · upstream-contracts.md](https://github.com/xinghe-1018/dsh-token-plan-quota/blob/main/docs/upstream-contracts.md)（真账号实测口径与陷阱表）、[can1357/oh-my-pi · alibaba-token-plan.ts](https://github.com/can1357/oh-my-pi)（比例 0~1/0~100 容错）
+- 基线插件：[verneuil/dsh-opencode-go-usage](https://github.com/verneuil/dsh-opencode-go-usage)（上游全部实现与文档）
+
+## 许可
+
+MIT © 上游作者 verneuil；多订阅改造见 CHANGELOG.md 4.0.0。
