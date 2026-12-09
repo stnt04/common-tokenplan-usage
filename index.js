@@ -45,7 +45,7 @@ import { GO_DATA_SNAPSHOT, fetchGoModelsLive, fetchFxLive, USER_AGENT as GO_USER
 import { fetchCommandCode } from "./cc-fetch.js"
 import { fetchAliyun } from "./aliyun-fetch.js"
 
-export const name = "multi-usage"
+export const name = "common-tokenplan-usage"
 export const inject = ["settings", "timer"]
 
 // ── 官方契约（DSH 0.1.7）────────────────────────────────────────────────────────
@@ -258,7 +258,7 @@ return z.object({
 const looseConfig = {
   "~standard": {
     version: 1,
-    vendor: "multi-usage",
+    vendor: "common-tokenplan-usage",
     validate: function (value) {
       return { value: value && typeof value === "object" && !Array.isArray(value) ? value : {} };
     }
@@ -271,9 +271,9 @@ if (zReal) {
     const built = buildConfigSchema();
     const std = built && built["~standard"];
     if (std && typeof std.validate === "function") realConfig = built;
-    else console.warn("[multi-usage] Config schema 缺少 ~standard，已降级为宽松校验");
+    else console.warn("[common-tokenplan-usage] Config schema 缺少 ~standard，已降级为宽松校验");
   } catch (e) {
-    console.warn("[multi-usage] 构造 Config schema 失败，已降级为宽松校验：" + ((e && e.message) || e));
+    console.warn("[common-tokenplan-usage] 构造 Config schema 失败，已降级为宽松校验：" + ((e && e.message) || e));
   }
 }
 export const Config = realConfig || looseConfig;
@@ -295,7 +295,7 @@ function normProvider(v) {
 // my-coding-agent/1.0, rather than a generic SDK or HTTP-library name"）；两个接口都带上。
 const USER_AGENT = GO_USER_AGENT
 // 版本号唯一来源：从 UA 里解析，避免在第四处再写一遍字面量
-const PLUGIN_VERSION = (USER_AGENT.match(/dsh-multi-usage\/([0-9.]+)/) || [, ""])[1]
+const PLUGIN_VERSION = (USER_AGENT.match(/common-tokenplan-usage\/([0-9.]+)/) || [, ""])[1]
 // 单请求总超时。跨国链路偶发慢连接，15s 偏紧，放宽到 20s（inflight 去重，不会叠加请求）。
 const REQUEST_TIMEOUT_MS = 20000
 
@@ -493,8 +493,8 @@ function applyImpl(ctx, config) {
   if (typeof ctx.get !== "function") missing.push("ctx.get()")
   if (typeof ctx.timeout !== "function" || typeof ctx.interval !== "function") missing.push("ctx.timeout()/ctx.interval()")
   if (missing.length > 0) {
-    const msg = `[multi-usage] 宿主契约不匹配，已跳过激活（本插件按 DSH 0.1.7 插件契约编写）。缺失：${missing.join("、")}。请把 DSH 回退到已验证版本，或更新本插件。`
-    const logger = typeof ctx.logger === "function" ? ctx.logger("multi-usage") : null
+    const msg = `[common-tokenplan-usage] 宿主契约不匹配，已跳过激活（本插件按 DSH 0.1.7 插件契约编写）。缺失：${missing.join("、")}。请把 DSH 回退到已验证版本，或更新本插件。`
+    const logger = typeof ctx.logger === "function" ? ctx.logger("common-tokenplan-usage") : null
     if (logger && typeof logger.warn === "function") logger.warn(msg)
     else console.warn(msg)
     return
@@ -507,7 +507,7 @@ function applyImpl(ctx, config) {
       const id = ctx.fiber && ctx.fiber.entry && ctx.fiber.entry.options && ctx.fiber.entry.options.id
       if (typeof id === "string" && id) return id
     } catch (e) { /* 取不到则回退到 cordis.patch.yml 中声明的 id */ }
-    return "multi-usage"
+    return "common-tokenplan-usage"
   }
   const ENTRY_ID = ownEntryId()
 
@@ -517,7 +517,7 @@ function applyImpl(ctx, config) {
     try {
       return settings.configure({ auto: false }, ctx.fiber)
     } catch (e) {
-      console.warn("[multi-usage] 关闭自动配置页失败（可能出现重复页面）：" + ((e && e.message) || e))
+      console.warn("[common-tokenplan-usage] 关闭自动配置页失败（可能出现重复页面）：" + ((e && e.message) || e))
       return undefined
     }
   })
@@ -546,7 +546,7 @@ function applyImpl(ctx, config) {
       if (msg.indexOf("No configurable plugin entry") === -1
         && msg.indexOf("no volatile fields") === -1
         && msg.indexOf("is not registered") === -1) {
-        console.error("[multi-usage] 写回快照失败", msg)
+        console.error("[common-tokenplan-usage] 写回快照失败", msg)
       }
     }
   }
@@ -1009,8 +1009,8 @@ export function apply(ctx, config) {
   try {
     applyImpl(ctx, cfg);
   } catch (e) {
-    const msg = "[multi-usage] 启动失败（已跳过激活，不影响宿主）：" + ((e && e.stack) || e);
-    const logger = typeof ctx.logger === "function" ? ctx.logger("multi-usage") : null;
+    const msg = "[common-tokenplan-usage] 启动失败（已跳过激活，不影响宿主）：" + ((e && e.stack) || e);
+    const logger = typeof ctx.logger === "function" ? ctx.logger("common-tokenplan-usage") : null;
     if (logger && typeof logger.error === "function") logger.error(msg);
     else console.error(msg);
   }

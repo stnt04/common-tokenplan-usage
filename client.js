@@ -1,9 +1,9 @@
-window.__ModuleLoader__.load({ id: 'dsh-multi-usage', factory: (require) => {
+window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) => {
   var module = { exports: {} };
   var React = require('react');
 
   // 配置表单的 ns = 本插件 patch 行的 id（宿主侧 settings.describe() 按 entry id 投影）
-  var NS = 'multi-usage';
+  var NS = 'common-tokenplan-usage';
   // 读取时按 schema 认出本插件，仅在 id 被改名时兜底（写入仍用实际识别到的 ns）
   var nsRef = NS;
 
@@ -954,7 +954,7 @@ window.__ModuleLoader__.load({ id: 'dsh-multi-usage', factory: (require) => {
   // 官方「外部客户端插件」写法：注册 slot 时带 locale: NS，组件即从框架拿到 t 席位；
   // 字典用 ctx.locale.register(NS, localeId, dict) 注册（挂载时做，见 apply 末尾）；
   // label 用 () => locale.bind(NS)(key) 以便跟随语言切换重新求值。
-  var LOCALE_NS = 'multi-usage';
+  var LOCALE_NS = 'common-tokenplan-usage';
   var I18N = {
     zh: {
       'win.rolling': '5 小时',
@@ -3347,7 +3347,7 @@ function SettingsPage(props) {
       try {
         var d = new Date(), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
         var payload = {
-          app: 'dsh-multi-usage',
+          app: 'common-tokenplan-usage',
           kind: 'settings',
           configVersion: 1,
           pluginVersion: String(nsValue(viewRef.current).pluginVersion || ''),
@@ -3712,7 +3712,7 @@ function SettingsPage(props) {
         }, githubIcon()),
         // 版本号：宿主把 UA 里的版本写进配置投影，客户端只读
         value.pluginVersion
-          ? React.createElement('span', { className: 'ocgu-ver', title: 'dsh-multi-usage v' + value.pluginVersion },
+          ? React.createElement('span', { className: 'ocgu-ver', title: 'common-tokenplan-usage v' + value.pluginVersion },
             'v' + value.pluginVersion)
           : null),
       // 标签栏：紧跟标题，不再有说明文字与右上角常驻控件（两者已移入「通用」标签）
@@ -4419,7 +4419,7 @@ function SettingsPage(props) {
 
       ctx.effect(function () {
         var tag = document.createElement('style');
-        tag.setAttribute('data-plugin', 'multi-usage');
+        tag.setAttribute('data-plugin', 'common-tokenplan-usage');
         tag.textContent = CSS;
         document.head.appendChild(tag);
         return function () { if (tag.parentNode) tag.parentNode.removeChild(tag); };
@@ -4471,7 +4471,7 @@ function SettingsPage(props) {
       // 用自有 id 注册 —— 新 id 是「加在既有条目旁边」，不会替换任何官方条目。
       slots.inject('shell.overlay', function () {
         return slots.register(
-          meta('shell.overlay', 'multi-usage-float', 30, 'label.float'),
+          meta('shell.overlay', 'common-tokenplan-usage-float', 30, 'label.float'),
           function (p) { return React.createElement(UsageFloat, Object.assign({}, p, { remote: remoteOf() || remote, t: guardT(p.t || currentT()) })); }
           // （remoteOf() 每次渲染重取：客户端服务在宿主热更新后会被替换，闭包捕获会读到失效实例）
         );
@@ -4486,7 +4486,7 @@ function SettingsPage(props) {
         var shouldShow = sidebarApi.supported && sidebarApi.want;
         if (shouldShow && !sidebarRowOff) {
           try {
-            var rowMeta = { name: 'sidebar.panellist', id: 'multi-usage', order: 31, label: function () { return navLabel('settings.title'); } };
+            var rowMeta = { name: 'sidebar.panellist', id: 'common-tokenplan-usage', order: 31, label: function () { return navLabel('settings.title'); } };
             if (locale) rowMeta.locale = LOCALE_NS;
             var off = slots.register(rowMeta, function (owner) {
               return React.createElement(SidebarLogo, { size: (owner && owner.size) || 16 });
@@ -4507,7 +4507,7 @@ function SettingsPage(props) {
       });
       // 整页面板：内容直接复用设置页组件（同一套 UI，零重复实现）
       slots.inject('main', function () {
-        var pageMeta = { name: 'main', key: 'multi-usage' };
+        var pageMeta = { name: 'main', key: 'common-tokenplan-usage' };
         if (locale) pageMeta.locale = LOCALE_NS;
         return slots.register(pageMeta, function (ownerProps) {
           return React.createElement(SidebarPage, Object.assign({}, ownerProps, {
@@ -4532,7 +4532,7 @@ function SettingsPage(props) {
       })();
       slots.inject('settings.section', function () {
         return slots.register(
-          meta('settings.section', 'multi-usage', 31, 'settings.title'),
+          meta('settings.section', 'common-tokenplan-usage', 31, 'settings.title'),
           function (p) { return React.createElement(SettingsPage, Object.assign({}, p, { remote: remoteOf() || remote, t: guardT(p.t || currentT()), sidebarApi: sidebarApi })); }
         );
       });
@@ -4541,7 +4541,7 @@ function SettingsPage(props) {
       slots.inject('settings.section.icon', function () {
         navIconViaSlot = true;
         var off = slots.register(
-          meta('settings.section.icon', 'multi-usage', 31, 'settings.title'),
+          meta('settings.section.icon', 'common-tokenplan-usage', 31, 'settings.title'),
           function (owner) { return React.createElement(SidebarLogo, { size: (owner && owner.size) || 16 }); }
         );
         return function () {
@@ -4566,7 +4566,7 @@ function SettingsPage(props) {
   }
 
   // 客户端 inject：remote.settings 显式声明（官方写法），ctx.get 兜底保留，双保险。
-  module.exports = { name: 'multi-usage', inject: ['slots', 'locale', 'remote', 'remote.settings'], apply: apply };
+  module.exports = { name: 'common-tokenplan-usage', inject: ['slots', 'locale', 'remote', 'remote.settings'], apply: apply };
   return module.exports;
 }});
 

@@ -1,6 +1,6 @@
-## 4.0.0（多订阅 fork：dsh-multi-usage）
+## 4.0.0（多订阅 fork：common-tokenplan-usage）
 
-> 本版本起为本地 fork（包名 `dsh-multi-usage`，loader 行 id / 设置 ns 改为 `multi-usage`），
+> 本版本起为本地 fork（包名 `common-tokenplan-usage`，loader 行 id / 设置 ns 改为 `common-tokenplan-usage`），
 > 基于上游 @verneuil/dsh-opencode-go-usage v3.6.5。上游 OCG 全部功能保留。
 
 ### 新增
@@ -25,10 +25,10 @@
 - 浮窗左侧「额度剩余」跟随当前源：OCG = 模型配额折算（原行为）；CC = 本月剩余 Credits；千问 = 本月剩余 Credits 折算
   （quota-config 失败时回退官方百分比）。
 - 错误点名按激活源（err.usage.opencode / commandcode / aliyun）；Cookie 过期 / 抄错主机不做网络抗抖动重试（需用户动手）。
-- 设置页 / 浮窗 / 侧栏文案改名「多订阅余量查询 / Multi Usage」；配置导出 app 标记改为 dsh-multi-usage（新增 activeProvider 键）。
+- 设置页 / 浮窗 / 侧栏文案改名「多订阅余量查询 / Multi Usage」；配置导出 app 标记改为 common-tokenplan-usage（新增 activeProvider 键）。
 
 ### 兼容性
-- 行 id 由 `opencode-go-usage` 改为 `multi-usage`：与上游插件同装会出现两个浮窗，建议装新卸旧；
+- 行 id 由 `opencode-go-usage` 改为 `common-tokenplan-usage`：与上游插件同装会出现两个浮窗，建议装新卸旧；
   旧行 config 里的 Key / 浮窗位置可手动迁移（见 README「从原插件迁移」）。
 - 未用真实 Command Code Key / 千问 Cookie 实测（契约按参考实现移植）；上游接口非公开冻结契约，失效时界面点名报错。
 
@@ -42,7 +42,7 @@
 - Single active source with one-click switching (settings + hover popover); per-source credentials and last-good snapshots.
 
 ### Compatibility
-- Loader row id / settings ns renamed to `multi-usage`; install instead of the upstream plugin (running both shows two pills).
+- Loader row id / settings ns renamed to `common-tokenplan-usage`; install instead of the upstream plugin (running both shows two pills).
 - Not yet verified against real Command Code / Qwen accounts; contracts ported from the referenced open-source implementations.
 
 ## 3.6.5

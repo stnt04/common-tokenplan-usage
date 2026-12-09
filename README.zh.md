@@ -2,7 +2,7 @@
 
 <img src="assets/icon.png" width="96" height="96" alt="多订阅余量查询 icon" />
 
-# 多订阅余量查询（dsh-multi-usage）
+# 多订阅余量查询（common-tokenplan-usage）
 
 **一个浮窗看三个订阅：OpenCode Go / Command Code / 阿里云·千问 Token Plan —— 三环进度 + 一键切换 + 各自配 Key**
 
@@ -42,16 +42,16 @@ github:stnt04/common-tokenplan-usage
 或粘贴本地目录绝对路径：
 
 ```
-D:\DSH\2026-12-09-dsh-multi-usage\dsh-multi-usage
+D:\DSH\2026-12-09-dsh-multi-usage\common-tokenplan-usage
 ```
 
-> 本包 loader 行 id 为 `multi-usage`，与上游 `opencode-go-usage` 是两个条目：**两者同装会出现两个浮窗**，建议装新卸旧（设置 → 插件 → 删除旧条目）。
+> 本包 loader 行 id 为 `common-tokenplan-usage`，与上游 `opencode-go-usage` 是两个条目：**两者同装会出现两个浮窗**，建议装新卸旧（设置 → 插件 → 删除旧条目）。
 
 ## 从原插件迁移
 
 设置 ns 随行 id 改名，旧配置不会自动带过来。需要手动迁移的项（都在设置页里）：
 
-| 旧（opencode-go-usage） | 新（multi-usage） |
+| 旧（opencode-go-usage） | 新（common-tokenplan-usage） |
 | --- | --- |
 | OpenCode Go / DeepSeek 两把 Key | 通用设置 → 同名两栏，重新填一遍（或改用凭据库则自动可见） |
 | 浮窗位置 / 配色 / 极简模式等 | 设置页重设；旧插件「通用 → 导出配置」的 JSON 也能直接导入本插件（键兼容，多出的 `activeProvider` 缺省为 opencode） |

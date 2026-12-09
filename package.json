@@ -1,5 +1,5 @@
 {
-  "name": "dsh-multi-usage",
+  "name": "common-tokenplan-usage",
   "version": "4.0.0",
   "main": "index.js",
   "peerDependencies": {

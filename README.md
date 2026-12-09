@@ -2,7 +2,7 @@
 
 <img src="assets/icon.png" width="96" height="96" alt="Multi Subscription Usage icon" />
 
-# Multi Subscription Usage (dsh-multi-usage)
+# Multi Subscription Usage (common-tokenplan-usage)
 
 **One floating pill for three subscriptions: OpenCode Go / Command Code / Aliyun Qwen Token Plan — triple rings, one-click source switching, separate credentials**
 
@@ -35,13 +35,13 @@ github:stnt04/common-tokenplan-usage
 
 (paste the absolute local path instead when the repo is private or you run from disk):
 
-> The loader row id is `multi-usage` — a different entry from upstream `opencode-go-usage`. **Installing both shows two pills**; install this one and remove the old entry (Settings → Plugins).
+> The loader row id is `common-tokenplan-usage` — a different entry from upstream `opencode-go-usage`. **Installing both shows two pills**; install this one and remove the old entry (Settings → Plugins).
 
 ## Migrating from the upstream plugin
 
 The settings namespace follows the row id, so old config does not carry over automatically. Re-enter what you need (all in the settings page):
 
-| Upstream (opencode-go-usage) | Here (multi-usage) |
+| Upstream (opencode-go-usage) | Here (common-tokenplan-usage) |
 | --- | --- |
 | OCG / DeepSeek API keys | General tab → same two fields (or leave empty to use the DSH credential store, which works out of the box) |
 | Pill position / colors / minimal mode etc. | Re-set in the UI, or import the JSON exported by the old plugin's "General → Export settings" (key-compatible; the extra `activeProvider` simply defaults to opencode) |
