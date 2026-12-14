@@ -10,9 +10,9 @@
   "author": "verneuil (original); multi-provider fork",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/verneuil/dsh-opencode-go-usage.git"
+    "url": "git+https://github.com/stnt04/common-tokenplan-usage.git"
   },
-  "homepage": "https://github.com/verneuil/dsh-opencode-go-usage#readme",
+  "homepage": "https://github.com/stnt04/common-tokenplan-usage#readme",
   "keywords": [
     "dsh",
     "dsh-plugin",
