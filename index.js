@@ -48,7 +48,7 @@ import { fetchAliyun } from "./aliyun-fetch.js"
 export const name = "common-tokenplan-usage"
 export const inject = ["settings", "timer"]
 
-// ── 官方契约（DSH 0.1.7）────────────────────────────────────────────────────────
+// ── 官方契约（DSH 0.3.x；最后实测 0.3.0-rc.1）──────────────────────────────────
 // 插件导出 Config，Loader 解析后以第二个参数传给 apply；字段必须标记 `.volatile()`
 // 才能被设置页读写，并在不重启插件的前提下就地生效。设置表单的 ns = 本行 patch 的 id
 // （settings.describe() 按 entry.options.id 投影），因此 id 必须与客户端读取的 ns 一致。
@@ -496,11 +496,22 @@ function applyImpl(ctx, config) {
   if (typeof ctx.get !== "function") missing.push("ctx.get()")
   if (typeof ctx.timeout !== "function" || typeof ctx.interval !== "function") missing.push("ctx.timeout()/ctx.interval()")
   if (missing.length > 0) {
-    const msg = `[common-tokenplan-usage] 宿主契约不匹配，已跳过激活（本插件按 DSH 0.1.7 插件契约编写）。缺失：${missing.join("、")}。请把 DSH 回退到已验证版本，或更新本插件。`
+    const msg = `[common-tokenplan-usage] 宿主契约不匹配，已跳过激活（本插件按 DSH 0.3.x 插件契约编写，最后实测 0.3.0-rc.1）。缺失：${missing.join("、")}。请把 DSH 回退到已验证版本，或更新本插件。`
     const logger = typeof ctx.logger === "function" ? ctx.logger("common-tokenplan-usage") : null
     if (logger && typeof logger.warn === "function") logger.warn(msg)
     else console.warn(msg)
     return
+  }
+  // 附加核对：客户端经 remote.settings 读写本行配置，依赖这两个方法存在。
+  // 它们缺失时插件自身的刷新 / 回写链路仍能跑通，所以只告警、不跳过激活。
+  const advisory = []
+  if (!ctx.settings || typeof ctx.settings.describe !== "function") advisory.push("ctx.settings.describe()")
+  if (!ctx.settings || typeof ctx.settings.replace !== "function") advisory.push("ctx.settings.replace()")
+  if (advisory.length > 0) {
+    const msg = `[common-tokenplan-usage] 宿主 settings 服务缺少 ${advisory.join("、")}：插件自身刷新仍可用，但设置页的读写可能失效，请核对 DSH 版本。`
+    const logger = typeof ctx.logger === "function" ? ctx.logger("common-tokenplan-usage") : null
+    if (logger && typeof logger.warn === "function") logger.warn(msg)
+    else console.warn(msg)
   }
   const settings = ctx.settings
 
