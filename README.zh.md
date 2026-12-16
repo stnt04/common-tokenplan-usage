@@ -40,7 +40,7 @@
 1. **Command Code 订阅**：5 小时 / 本周窗口（官方 windowLimits，Credits），月度环按社区 planId 映射折算，套餐 / 剩余 Credits / 账期 / 账号显示在浮层与设置页。
 2. **阿里云·千问 Token Plan（个人版）**：控制台 Cookie 会话读取官方已用比例（月 / 周 / 5 小时，按账期实际返回），剩余 Credits 按档位额度折算并标注口径。
 3. **单源激活 + 一键切换**：设置页「用量数据」顶部与悬停浮层顶部各有一个三段切换器（OCG / CC / 千问）；每轮只拉「激活源 + DeepSeek 余额」，各源的历史快照独立保留，切回时不丢数。
-4. **四路凭据各自配置**：OpenCode Go Key、DeepSeek Key（原有）+ Command Code Key、千问 Cookie（+ 可选 sec_token 兜底）；每路都是「手动填写 → DSH 凭据库 → 环境变量」三级解析。
+4. **四路凭据各自配置**：OpenCode Go Key、DeepSeek Key（原有）+ Command Code Key、千问 Cookie（+ 可选 sec_token 兜底）。设置页的「保存 / 清空」直接读写 DSH 凭据库（`remote.credentials`），不再把明文 Key/Cookie 写进插件配置；旧版已保存在配置里的手动字段仍兼容读取。
 
 ## 安装
 
@@ -49,6 +49,8 @@ DSH 里打开 **插件管理 → 安装插件 → 粘贴本目录的绝对路径
 ```
 github:stnt04/common-tokenplan-usage
 ```（仓库公开时可直接安装）
+
+> 版本要求：`engines.dsh: ^0.3.0-rc.3`，已在 DSH **0.3.0-rc.3** 实测（Host Config 投影、设置回写、客户端槽位注册）。更早的 0.1.x / 0.2.x 及 0.3 的 rc.1/rc.2 未经验证，也不再被版本声明放行。
 
 或粘贴本地目录绝对路径：
 
@@ -64,7 +66,7 @@ D:\DSH\2026-12-09-dsh-multi-usage\common-tokenplan-usage
 
 | 旧（opencode-go-usage） | 新（common-tokenplan-usage） |
 | --- | --- |
-| OpenCode Go / DeepSeek 两把 Key | 通用设置 → 同名两栏，重新填一遍（或改用凭据库则自动可见） |
+| OpenCode Go / DeepSeek 两把 Key | 通用设置 → 同名两栏，重新填一遍并保存（写入 DSH 凭据库；原有凭据库中的 Key 会自动可见） |
 | 浮窗位置 / 配色 / 极简模式等 | 设置页重设；旧插件「通用 → 导出配置」的 JSON 也能直接导入本插件（键兼容，多出的 `activeProvider` 缺省为 opencode） |
 
 DSH 凭据库里已有 `OPENCODE_GO_API_KEY` / `DEEPSEEK_API_KEY` 的话，新插件不填任何 Key 就能直接复用（留空 = 自动走凭据库）。
@@ -106,27 +108,29 @@ GET https://open.er-api.com/v6/latest/USD  等          # 汇率（免密钥）
 
 ## 凭据配置
 
-每路凭据三级解析（优先级从高到低）：
+**设置页的「保存 / 清空」= 写本插件在 DSH 凭据库里的独立条目**（DSH 0.3.x 的 `remote.credentials.set/unset`，实际落在 `~/.dsh/.credentials.yaml` 等凭据存储），不再写入本插件的 `cordis.patch.yml`，也**不会改动用户给 DSH 其它功能配置的共享凭据**：
 
-| 源 | 设置页字段 | DSH 凭据库名 | 环境变量 |
-| --- | --- | --- | --- |
-| OpenCode Go | `apiKey` | `OPENCODE_GO_API_KEY`（次选 `OPENCODE_API_KEY`） | — |
-| DeepSeek | `deepseekApiKey` | `DEEPSEEK_API_KEY` | — |
-| Command Code | `commandcodeApiKey` | `COMMANDCODE_API_KEY` | `COMMANDCODE_API_KEY` |
-| 千问 Cookie | `aliyunCookie`（整行） | `QIANWENAI_CONSOLE_COOKIE`（次选 `BAILIAN_CONSOLE_COOKIE`） | `QIANWENAI_CONSOLE_COOKIE` |
-| 千问 sec_token（可选兜底） | `aliyunSecToken` | — | — |
+| 源 | 设置页「保存」写入的独立引用 | 清空/留空后的回退引用（共享 DSH 凭据 / 环境变量） |
+| --- | --- | --- |
+| OpenCode Go Key | `COMMON_TOKENPLAN_USAGE_OPENCODE_GO_API_KEY` | `OPENCODE_GO_API_KEY` → `OPENCODE_API_KEY`（及同名环境变量） |
+| DeepSeek Key | `COMMON_TOKENPLAN_USAGE_DEEPSEEK_API_KEY` | `DEEPSEEK_API_KEY`（及同名环境变量） |
+| Command Code Key | `COMMON_TOKENPLAN_USAGE_COMMANDCODE_API_KEY` | `COMMANDCODE_API_KEY`（及同名环境变量） |
+| 千问 Cookie（整行） | `COMMON_TOKENPLAN_USAGE_QIANWENAI_COOKIE` | `QIANWENAI_CONSOLE_COOKIE` → `BAILIAN_CONSOLE_COOKIE`（及同名环境变量） |
+| 千问 sec_token（可选兜底） | `COMMON_TOKENPLAN_USAGE_QIANWENAI_SEC_TOKEN` | `QIANWENAI_CONSOLE_SEC_TOKEN`（及同名环境变量） |
+
+**读取顺序**：旧版手动字段（`apiKey` / `deepseekApiKey` / `commandcodeApiKey` / `aliyunCookie` / `aliyunSecToken`，仅用于兼容旧配置）→ 上表的本插件独立凭据 → 共享 DSH 凭据引用（库本身含环境变量回落）→ 进程环境变量。旧版保存在 `cordis.patch.yml` 的手动值仍优先；在设置页对同一项重新点「保存」或「清空」，会写入/移除本插件独立凭据并清空旧配置字段（完成迁移，明文随之从配置中移除），之后回退到共享凭据或环境变量——「清空」不会删掉你在 DSH 其它地方设置的共享 Key。
 
 **千问 Cookie 获取步骤**：浏览器登录 `platform.qianwenai.com` 的 Token Plan 用量页 → F12 Network → 刷新 → 点任一同域请求 → Request Headers → 复制**整行 Cookie** 粘贴到设置页。一般能用几周；报「会话已过期」时重新登录并重抄。
 
-**安全**：Key / Cookie 只存本机设置（secret 字段，界面只显示掩码；Cookie 掩码只有「已配置 + 长度」）；只发往上述固定主机；全部请求 `redirect: "error"`；错误文本不含 Cookie 原文；导出配置永远不含任何凭据。
+**安全**：新保存的 Key / Cookie 写入 DSH 凭据库（界面只显示掩码；Cookie 掩码只有「已配置 + 长度」），不再进入插件配置；旧版本已存在的配置明文字段保持兼容，重新保存/清空后清除。全部出站请求（OCG / DeepSeek 余额 / CC / 千问 / 模型表 / 汇率）都使用 `redirect: "error"`；错误文本不含 Cookie 原文；导出配置永远不含任何凭据。
 
 ## 新增配置项
 
 | 字段 | 说明 |
 | --- | --- |
 | `activeProvider` | 激活源：`opencode`（默认）/ `commandcode` / `aliyun`；切源立即强制刷新 |
-| `commandcodeApiKey` | Command Code 手动 Key（secret），留空走凭据库 |
-| `aliyunCookie` / `aliyunSecToken` | 千问整行 Cookie / 可选 sec_token 兜底（均 secret） |
+| `commandcodeApiKey` | 旧版 Command Code 手动 Key 字段（仅兼容旧配置；新保存走 DSH 凭据库） |
+| `aliyunCookie` / `aliyunSecToken` | 旧版千问整行 Cookie / 可选 sec_token 字段（仅兼容旧配置；新保存走 DSH 凭据库） |
 | `ccKeyStatus` / `ccKeyHint` / `ccError` / `ccUsage` / `ccPlan` / `ccCredits` / `ccUserName` / `ccLimited` / `ccExceededWindow` | CC 派生快照（宿主写入，客户端只读） |
 | `aliKeyStatus` / `aliKeyHint` / `aliError` / `aliUsage` / `aliPlan` / `aliQuota` | 千问派生快照（同上） |
 
@@ -144,7 +148,7 @@ GET https://open.er-api.com/v6/latest/USD  等          # 汇率（免密钥）
 
 - **非官方、逆向契约**：Command Code 与千问网关都没有公开冻结的 API 文档，字段与边界来自开源社区实测实现（见下）；上游改版时对应源会在界面**点名报错**，其余源不受影响。
 - **折算值标注**：CC 月度总额（planId 映射）与千问剩余 Credits（档位额度×比例）都是折算口径，界面小字已注明；百分比本身是官方直给。
-- **未经真账号端到端实测**：本 fork 的解析与降级路径已用离线单测 + 本地 mock 联调验证，但未用真实 Command Code Key / 千问 Cookie 跑通线上接口——首次使用时请以设置页报错提示为准反馈问题。
+- **实测范围**：解析与降级路径有离线单测 + 本地 mock 联调；千问链路在 4.0.2 已有 CHANGELOG 记录的真账号实测（2026-12-09）。Command Code 仍未见真账号全链路实测记录——首次使用时请以设置页报错提示为准反馈问题。
 - 使用风险自负；MIT 许可「原样」提供。
 
 ## 测试（零出网）
@@ -153,9 +157,11 @@ GET https://open.er-api.com/v6/latest/USD  等          # 汇率（免密钥）
 node test/unit.test.mjs     # 25 项：解析/折算/信封/降级纯函数断言
 node test/mock.test.mjs     # 11 项：本地 HTTP mock 全链路联调（含 sec_token 链、cookie 滚动、节流）
 node test/i18n-check.mjs    # 文案键 zh/en 覆盖对称校验
+node test/client-smoke.mjs  # 零依赖浏览器 bundle 离线 smoke（槽位注册 / remote.credentials / PaceChart Hooks 顺序）
+node test/schema-smoke.mjs  # 用宿主真实 schemastery 构造 Config（默认取 DSH_PROFILE_DIR，或传 profile 目录）
 ```
 
-（test\ 目录在插件包旁边：`D:\DSH\2026-12-09-dsh-multi-usage\test\`，不随插件安装。）
+（`test/` 在本仓库根目录下，不随插件包安装。也可直接运行 `npm test`；其中 schema-smoke 需要能解析宿主的 `@deepseek-ai/schemastery`：设置 `DSH_PROFILE_DIR` 或传入 profile 目录。）
 
 ## 参考实现（契约出处）
 

@@ -1,6 +1,6 @@
 {
   "name": "common-tokenplan-usage",
-  "version": "4.0.2",
+  "version": "4.0.3",
   "main": "index.js",
   "peerDependencies": {
     "@deepseek-ai/schemastery": "^3.18.5"
@@ -33,7 +33,7 @@
   },
   "type": "module",
   "engines": {
-    "dsh": ">=0.1.7"
+    "dsh": "^0.3.0-rc.3"
   },
   "exports": {
     ".": "./index.js",
@@ -68,5 +68,8 @@
     "README.zh.md",
     "CHANGELOG.md",
     "LICENSE"
-  ]
+  ],
+  "scripts": {
+    "test": "node test/unit.test.mjs && node test/mock.test.mjs && node test/i18n-check.mjs && node test/client-smoke.mjs && node test/schema-smoke.mjs"
+  }
 }

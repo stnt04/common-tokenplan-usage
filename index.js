@@ -1,10 +1,8 @@
-// @deepseek-ai/schemastery 是**宿主包**（不在 npm 上，dshmarket 的代码注释明确写了这一点）：
-// 桌面端一定会提供它，但裸 CLI / 隔离沙箱环境不一定能从这个插件的模块图里解析到。
-// 做成静态 import 时，解析失败会让整棵插件树加载失败（dsh.so 的 L5.2_WEB_BOOT_READY 就是这么挂的 ✗）；
-// 因此改成「尽力动态解析 + 最小 shim 兜底」：拿不到真库时 Config 仍然可用，插件照常加载 ✓。
-// 宿主包 @deepseek-ai/schemastery 不在 npm 上，只能由宿主提供；静态 ESM import 一旦解析不到，
-// 整棵插件树就会加载失败（dsh.so 的 L5.2_WEB_BOOT_READY 正是这样挂的 ✗）。
-// 这里完全对齐 dsh-claude-style（L5 长期全绿）的两段式解析：createRequire → ESM 动态 import → 都失败则 Config = undefined。
+// @deepseek-ai/schemastery：DSH 设置表单依赖 Config 的原生 schema（toJSON + volatile 元数据）。
+// 静态 ESM import 一旦在某个运行环境解析失败，会让整棵插件树加载失败，因此这里做两段式动态解析
+// （createRequire → ESM 动态 import）。注意：解析失败时的最小 shim / looseConfig 只能保证模块可
+// 加载，无法提供 toJSON 与 volatile 元数据 → settings.describe()/update() 都会失效、插件不可用。
+// 因此 apply 入口会检测 zReal 缺失并显式报错、跳过激活（绝不静默降级成“看似加载成功但不可用”）。
 async function resolveSchemaFactory() {
   try {
     const { createRequire } = await import("node:module");
@@ -48,7 +46,7 @@ import { fetchAliyun } from "./aliyun-fetch.js"
 export const name = "common-tokenplan-usage"
 export const inject = ["settings", "timer"]
 
-// ── 官方契约（DSH 0.3.x；最后实测 0.3.0-rc.1）──────────────────────────────────
+// ── 官方契约（DSH 0.3.x；最后实测 0.3.0-rc.3）──────────────────────────────────
 // 插件导出 Config，Loader 解析后以第二个参数传给 apply；字段必须标记 `.volatile()`
 // 才能被设置页读写，并在不重启插件的前提下就地生效。设置表单的 ns = 本行 patch 的 id
 // （settings.describe() 按 entry.options.id 投影），因此 id 必须与客户端读取的 ns 一致。
@@ -130,15 +128,19 @@ return z.object({
   // 当前激活的用量源：opencode = OpenCode Go / commandcode = Command Code / aliyun = 阿里云·千问 Token Plan。
   // 三环 / 进度条 / 走势图始终显示激活源；每轮只拉激活源 + DeepSeek 余额。
   activeProvider: z.string().default("opencode").volatile(),
-  // 四把凭据都是可选覆盖：留空则自动使用 DSH 凭据库
-  // （OpenCode Go → OPENCODE_GO_API_KEY；DeepSeek → DEEPSEEK_API_KEY；
-  //   Command Code → COMMANDCODE_API_KEY；千问 → QIANWENAI_CONSOLE_COOKIE / BAILIAN_CONSOLE_COOKIE）
+  // 旧版「手动覆盖」字段（保留读取以兼容已有配置）：
+  // 0.3.x 客户端设置页的保存/清空已改走 DSH 凭据库（remote.credentials），不再写入这里；
+  // 在设置页重新保存/清空时会把这些旧字段清空。凭据解析顺序：
+  //   旧版手动字段 → 本插件独立凭据（COMMON_TOKENPLAN_USAGE_*，设置页保存到这里）→ 共享引用
+  //   （OpenCode Go：OPENCODE_GO_API_KEY / OPENCODE_API_KEY；DeepSeek：DEEPSEEK_API_KEY；
+  //    Command Code：COMMANDCODE_API_KEY；千问 Cookie：QIANWENAI_CONSOLE_COOKIE / BAILIAN_CONSOLE_COOKIE；
+  //    千问 sec_token：QIANWENAI_CONSOLE_SEC_TOKEN）→ 环境变量
   apiKey: z.string().role("secret").default("").volatile(),
   deepseekApiKey: z.string().role("secret").default("").volatile(),
   commandcodeApiKey: z.string().role("secret").default("").volatile(),
   // 千问平台登录 Cookie（整行，单行 ASCII；只发往 qianwenai.com 两个固定主机）
   aliyunCookie: z.string().role("secret").default("").volatile(),
-  // 可选 sec_token 兜底（正常全自动从 info.json 取；会话过期时手配也无效）
+  // 可选 sec_token 旧版手动兜底（正常全自动从 info.json 取；会话过期时手配也无效）
   aliyunSecToken: z.string().role("secret").default("").volatile(),
   // 自动刷新间隔（分钟）：一次刷新同时更新「余额」与「OCG 用量」
   refreshMinutes: z.number().default(5).volatile(),
@@ -256,8 +258,9 @@ return z.object({
 })
 }
 
-// 兜底：内联 Standard Schema（零宿主依赖）。宿主只要求 Config 满足 ~standard 校验器，
-// 因此即便拿不到 @deepseek-ai/schemastery，插件也能正常加载（字段读取全走 vget 兜底）。
+// 仅用于“没有真 schemastery 时让模块能加载”的占位（零宿主依赖）：它只满足 ~standard 校验器，
+// 没有 toJSON / volatile 元数据，DSH 的 settings 表单会拒绝它。因此 applyImpl 会在 zReal 缺失时
+// 显式报错并跳过激活；不要把这个 fallback 当成可用的配置能力。
 const looseConfig = {
   "~standard": {
     version: 1,
@@ -283,12 +286,16 @@ export const Config = realConfig || looseConfig;
 
 const OCG_ENDPOINT = "https://opencode.ai/zen/go/v1/usage"
 const DS_ENDPOINT = "https://api.deepseek.com/user/balance"
-// 凭据名按顺序尝试：产品专用的那个排第一
-const OCG_CREDENTIALS = ["OPENCODE_GO_API_KEY", "OPENCODE_API_KEY"]
-const DS_CREDENTIALS = ["DEEPSEEK_API_KEY"]
-const CC_CREDENTIALS = ["COMMANDCODE_API_KEY"]
-// 千问平台登录 Cookie：QIANWENAI_CONSOLE_COOKIE 优先，兼容 dsh-token-plan-quota 的 BAILIAN_CONSOLE_COOKIE 命名
-const ALI_CREDENTIALS = ["QIANWENAI_CONSOLE_COOKIE", "BAILIAN_CONSOLE_COOKIE"]
+// 凭据名按顺序尝试：本插件自己的独立条目排第一（设置页「保存」写入这里，不会覆盖
+// 用户给 DSH 其它功能配置的共享凭据）；之后回退到共享的 DSH 凭据 / 环境变量。
+const PLUGIN_CRED_PREFIX = "COMMON_TOKENPLAN_USAGE_"
+const OCG_CREDENTIALS = [PLUGIN_CRED_PREFIX + "OPENCODE_GO_API_KEY", "OPENCODE_GO_API_KEY", "OPENCODE_API_KEY"]
+const DS_CREDENTIALS = [PLUGIN_CRED_PREFIX + "DEEPSEEK_API_KEY", "DEEPSEEK_API_KEY"]
+const CC_CREDENTIALS = [PLUGIN_CRED_PREFIX + "COMMANDCODE_API_KEY", "COMMANDCODE_API_KEY"]
+// 千问平台登录 Cookie：本插件条目 → QIANWENAI_CONSOLE_COOKIE → 兼容 dsh-token-plan-quota 的 BAILIAN_CONSOLE_COOKIE
+const ALI_CREDENTIALS = [PLUGIN_CRED_PREFIX + "QIANWENAI_COOKIE", "QIANWENAI_CONSOLE_COOKIE", "BAILIAN_CONSOLE_COOKIE"]
+// 千问 sec_token 的可选兜底（手配仅用于 info.json 取不到 token 的场景）
+const ALI_TOKEN_CREDENTIALS = [PLUGIN_CRED_PREFIX + "QIANWENAI_SEC_TOKEN", "QIANWENAI_CONSOLE_SEC_TOKEN"]
 const PROVIDERS = ["opencode", "commandcode", "aliyun"]
 function normProvider(v) {
   const s = String(v || "")
@@ -442,6 +449,8 @@ async function fetchBalance(key) {
   const res = await fetch(DS_ENDPOINT, {
     method: "GET",
     headers: { Authorization: "Bearer " + key, Accept: "application/json", "User-Agent": USER_AGENT },
+    // 与其它带鉴权请求一致：不跟随重定向，避免把 API Key 带到非预期主机
+    redirect: "error",
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   })
   let bodyText = ""
@@ -486,6 +495,16 @@ function outsideTransaction(ctx, run) {
 }
 
 function applyImpl(ctx, config) {
+  // 没有真实的 schemastery 就没有可用的 Config schema：settings 无法投影 volatile 字段，
+  // describe/update 都会失败。与其静默加载一个“看起来在、实际读不到也写不回”的空壳，
+  // 不如明确报错并跳过激活（不显示浮窗 / 不写配置）。
+  if (!zReal) {
+    const msg = "[common-tokenplan-usage] 无法解析宿主包 @deepseek-ai/schemastery：本插件需要它的原生 Config schema 才能读写设置，已跳过激活。请确认运行环境可解析 @deepseek-ai/schemastery ^3.18.5（或更新本插件）。"
+    const logger = typeof ctx.logger === "function" ? ctx.logger("common-tokenplan-usage") : null
+    if (logger && typeof logger.error === "function") logger.error(msg)
+    else console.error(msg)
+    return
+  }
   // ── 启动能力自检（护栏）─────────────────────────────────────────────────────
   // 宿主 API 契约变更时给出可读警告并安全跳过，而不是抛 TypeError 让整条目静默不激活。
   // 校验项 = 本插件实际使用的宿主契约。
@@ -496,7 +515,7 @@ function applyImpl(ctx, config) {
   if (typeof ctx.get !== "function") missing.push("ctx.get()")
   if (typeof ctx.timeout !== "function" || typeof ctx.interval !== "function") missing.push("ctx.timeout()/ctx.interval()")
   if (missing.length > 0) {
-    const msg = `[common-tokenplan-usage] 宿主契约不匹配，已跳过激活（本插件按 DSH 0.3.x 插件契约编写，最后实测 0.3.0-rc.1）。缺失：${missing.join("、")}。请把 DSH 回退到已验证版本，或更新本插件。`
+    const msg = `[common-tokenplan-usage] 宿主契约不匹配，已跳过激活（本插件按 DSH 0.3.x 插件契约编写，最后实测 0.3.0-rc.3）。缺失：${missing.join("、")}。请把 DSH 回退到已验证版本，或更新本插件。`
     const logger = typeof ctx.logger === "function" ? ctx.logger("common-tokenplan-usage") : null
     if (logger && typeof logger.warn === "function") logger.warn(msg)
     else console.warn(msg)
@@ -551,21 +570,23 @@ function applyImpl(ctx, config) {
   }
 
   // 派生快照回写：写入本行 Config 后，客户端经 remote.settings.describe() 读到新值。
+  const reportedWriteErrors = new Set()
   async function writeBack(patch) {
     try {
       await outsideTransaction(ctx, function () { return settings.update(ENTRY_ID, patch) })
     } catch (e) {
       const msg = (e && e.message) || String(e)
-      // 停机时序：配置编辑器先于插件失效，此写入失败属正常噪音，静音
-      if (msg.indexOf("No configurable plugin entry") === -1
-        && msg.indexOf("no volatile fields") === -1
-        && msg.indexOf("is not registered") === -1) {
-        console.error("[common-tokenplan-usage] 写回快照失败", msg)
+      // 不再把所有设置写入错误静音：每个不同的错误至少报一次，方便定位契约/时序问题。
+      // （停机瞬间仍可能出现 "No configurable plugin entry" 之类的一次性噪音，去重后只打一行。）
+      if (!reportedWriteErrors.has(msg)) {
+        if (reportedWriteErrors.size >= 32) reportedWriteErrors.clear()
+        reportedWriteErrors.add(msg)
+        console.error("[common-tokenplan-usage] 写回快照失败（同一错误仅报一次）：" + msg)
       }
     }
   }
 
-  // 取 Key：手动字段优先，其次 DSH 凭据库（多个候选名依次尝试），最后进程环境变量
+  // 取 Key：旧版手动字段优先（兼容旧配置），其次 DSH 凭据库（多个候选名依次尝试，库本身已含环境变量回落），最后进程环境变量
   // （COMMANDCODE_API_KEY 等常见 env 命名，参考 gaigaichao/dsh-commandcode-usage）。
   // answered=false 表示「凭据服务还没给出结论」（服务未挂载或解析异常），
   // 这种情况属于启动时序，不能据此判定「未配置」。
@@ -587,11 +608,12 @@ function applyImpl(ctx, config) {
         }
       }
     }
-    // 凭据库没有 → 试环境变量（只试第一个候选名，与参考实现一致）
-    const envName = names[0]
-    const envVal = envName && process.env[envName]
-    if (typeof envVal === "string" && envVal.length > 0) {
-      return { key: envVal, status: "auto", hint: maskOf(envVal) + "（env " + envName + "）", answered: true }
+    // 凭据库没有 → 按同样顺序试进程环境变量（credentials 服务缺席时这是唯一的兜底）
+    for (const envName of names) {
+      const envVal = envName && process.env[envName]
+      if (typeof envVal === "string" && envVal.length > 0) {
+        return { key: envVal, status: "auto", hint: maskOf(envVal) + "（env " + envName + "）", answered: true }
+      }
     }
     if (!credentials || typeof credentials.resolve !== "function") {
       return { key: "", status: "missing", hint: "", answered: false }
@@ -677,10 +699,6 @@ function applyImpl(ctx, config) {
   let lastGoodBalance = lastGoodInit.balance
   let lastGoodCc = lastGoodInit.cc
   let lastGoodAli = lastGoodInit.ali
-  let ocgMisses = 0
-  let dsMisses = 0
-  let ccMisses = 0
-  let aliMisses = 0
 
   // 模型表与汇率的进程内缓存：自动刷新按 TTL 复用，手动刷新（force）与 Key 变更强制重抓。
   // 抓取失败一律回退内置快照，并把错误原样带出去 —— 界面要明确点名是哪一项失败。
@@ -689,14 +707,27 @@ function applyImpl(ctx, config) {
   let goCache = null
   let fxCache = null
 
+  // 线上 API 对“无月度额度”的模型返回 monthly_usage: null（fetchGoModelsLive 归一为 go: null）。
+  // 统一落成 -1，避免 schemastery 对 null 套用 default(0) 后，客户端把它显示成“免费”，
+  // 与内置快照路径（null → -1 → 无限制）出现同一模型两套口径。
+  function normalizeGoModels(list) {
+    return (Array.isArray(list) ? list : []).map(function (x) {
+      return {
+        id: String(x && x.id || ""),
+        name: String(x && x.name || x && x.id || ""),
+        go: x && typeof x.go === "number" && isFinite(x.go) ? x.go : -1,
+      }
+    }).filter(function (x) { return x.id })
+  }
+
   async function ensureGoModels(force) {
     if (!force && goCache && !goCache.error && Date.now() - goCache.atMs < GO_TTL_MS) return goCache
     try {
       const r = await fetchGoModelsLive(REQUEST_TIMEOUT_MS)
-      goCache = { models: r.models, at: r.at, atMs: Date.now(), source: "live", error: "" }
+      goCache = { models: normalizeGoModels(r.models), at: r.at, atMs: Date.now(), source: "live", error: "" }
     } catch (e) {
       goCache = {
-        models: GO_DATA_SNAPSHOT.models.map(function (x) { return { id: x.id, name: x.name, go: x.go === null ? -1 : x.go } }),
+        models: normalizeGoModels(GO_DATA_SNAPSHOT.models),
         at: GO_DATA_SNAPSHOT.snapshotDate,
         atMs: Date.now(),
         source: "snapshot",
@@ -727,7 +758,8 @@ function applyImpl(ctx, config) {
   }
 
   let inflight = null
-  let pendingForce = null
+  let pendingForce = false
+  let pendingRun = null
   async function refreshAll(force) {
     if (inflight) return inflight
     inflight = (async function () {
@@ -781,7 +813,6 @@ function applyImpl(ctx, config) {
         if (srcNotReady) {
           // 这一侧未就绪：本轮不动它的字段
         } else if (src.key) {
-          ocgMisses = 0
           missingRetries = 0
           fetchRetryStep = 0
           patch.keyStatus = src.status
@@ -798,25 +829,18 @@ function applyImpl(ctx, config) {
             scheduleFetchRetry()
           }
         } else {
-          ocgMisses++
-          if (lastGoodUsage && ocgMisses < 3) {
-            patch.keyStatus = lastGoodUsage.keyStatus
-            patch.keyHint = lastGoodUsage.keyHint
-            patch.usage = lastGoodUsage.usage
-            patch.usageError = ""
-          } else {
-            patch.keyStatus = "missing"
-            patch.keyHint = ""
-            patch.usageError = "未配置 OpenCode Go API Key（可在本插件设置页填写，或写入 DSH 凭据库的 OPENCODE_GO_API_KEY）"
-            patch.usage = {}
-          }
+          // 凭据服务已经明确回答“没有这个 Key”（answered=true）：立即清空状态。
+          // 只有“凭据服务尚未就绪”的 srcNotReady 情况才保留旧状态（见上面的分支）。
+          patch.keyStatus = "missing"
+          patch.keyHint = ""
+          patch.usageError = "未配置 OpenCode Go API Key（可在本插件设置页保存到 DSH 凭据库，或写入凭据库的 OPENCODE_GO_API_KEY）"
+          patch.usage = {}
           scheduleMissingRetry()
         }
       } else if (provider === "commandcode") {
         if (srcNotReady) {
           // 未就绪：本轮不动 cc* 字段
         } else if (src.key) {
-          ccMisses = 0
           missingRetries = 0
           fetchRetryStep = 0
           patch.ccKeyStatus = src.status
@@ -849,20 +873,11 @@ function applyImpl(ctx, config) {
             scheduleFetchRetry()
           }
         } else {
-          ccMisses++
-          if (lastGoodCc && ccMisses < 3) {
-            patch.ccKeyStatus = lastGoodCc.keyStatus
-            patch.ccKeyHint = lastGoodCc.keyHint
-            patch.ccUsage = lastGoodCc.usage
-            patch.ccPlan = lastGoodCc.plan
-            patch.ccCredits = lastGoodCc.credits
-            patch.ccError = ""
-          } else {
-            patch.ccKeyStatus = "missing"
-            patch.ccKeyHint = ""
-            patch.ccError = "未配置 Command Code API Key（可在本插件设置页填写，或写入 DSH 凭据库的 COMMANDCODE_API_KEY；Key 从 commandcode.ai/settings 获取）"
-            patch.ccUsage = {}
-          }
+          // 凭据服务已明确回答“没有 Key”：立即清空，不再用 lastGood 续显两个周期
+          patch.ccKeyStatus = "missing"
+          patch.ccKeyHint = ""
+          patch.ccError = "未配置 Command Code API Key（可在本插件设置页保存到 DSH 凭据库，或写入凭据库的 COMMANDCODE_API_KEY；Key 从 commandcode.ai/settings 获取）"
+          patch.ccUsage = {}
           scheduleMissingRetry()
         }
       } else {
@@ -870,13 +885,15 @@ function applyImpl(ctx, config) {
         if (srcNotReady) {
           // 未就绪：本轮不动 ali* 字段
         } else if (src.key) {
-          aliMisses = 0
           missingRetries = 0
           fetchRetryStep = 0
           patch.aliKeyStatus = src.status
           patch.aliKeyHint = src.hint
           try {
-            const snap = await fetchAliyun(src.key, { secToken: cfg.aliyunSecToken, timeoutMs: REQUEST_TIMEOUT_MS })
+            // sec_token 的旧版手动字段优先；否则读取 DSH 凭据库的 QIANWENAI_CONSOLE_SEC_TOKEN
+            // （设置页的「保存」也写入这个引用；仍取不到时 fetchAliyun 会自动从 info.json 获取）
+            const secTok = await resolveKey(cfg.aliyunSecToken, ALI_TOKEN_CREDENTIALS)
+            const snap = await fetchAliyun(src.key, { secToken: secTok.key, timeoutMs: REQUEST_TIMEOUT_MS })
             patch.aliUsage = snap.usage
             patch.aliPlan = snap.plan
             patch.aliQuota = snap.quota
@@ -899,20 +916,11 @@ function applyImpl(ctx, config) {
             }
           }
         } else {
-          aliMisses++
-          if (lastGoodAli && aliMisses < 3) {
-            patch.aliKeyStatus = lastGoodAli.keyStatus
-            patch.aliKeyHint = lastGoodAli.keyHint
-            patch.aliUsage = lastGoodAli.usage
-            patch.aliPlan = lastGoodAli.plan
-            patch.aliQuota = lastGoodAli.quota
-            patch.aliError = ""
-          } else {
-            patch.aliKeyStatus = "missing"
-            patch.aliKeyHint = ""
-            patch.aliError = "未配置千问平台 Cookie（在本插件设置页粘贴登录 platform.qianwenai.com 后复制的整行 Cookie，或写入 DSH 凭据库的 QIANWENAI_CONSOLE_COOKIE）"
-            patch.aliUsage = {}
-          }
+          // 凭据服务已明确回答“没有 Cookie”：立即清空
+          patch.aliKeyStatus = "missing"
+          patch.aliKeyHint = ""
+          patch.aliError = "未配置千问平台 Cookie（在本插件设置页粘贴并保存登录 platform.qianwenai.com 后复制的整行 Cookie，或写入 DSH 凭据库的 QIANWENAI_CONSOLE_COOKIE）"
+          patch.aliUsage = {}
           scheduleMissingRetry()
         }
       }
@@ -921,7 +929,6 @@ function applyImpl(ctx, config) {
       if (dsNotReady) {
         // 这一侧未就绪：本轮不动它的字段
       } else if (ds.key) {
-        dsMisses = 0
         missingRetries = 0
         fetchRetryStep = 0
         patch.balanceKeyStatus = ds.status
@@ -936,18 +943,11 @@ function applyImpl(ctx, config) {
           scheduleFetchRetry()
         }
       } else {
-        dsMisses++
-        if (lastGoodBalance && dsMisses < 3) {
-          patch.balanceKeyStatus = lastGoodBalance.keyStatus
-          patch.balanceKeyHint = lastGoodBalance.keyHint
-          patch.balance = lastGoodBalance.balance
-          patch.balanceError = ""
-        } else {
-          patch.balanceKeyStatus = "missing"
-          patch.balanceKeyHint = ""
-          patch.balanceError = "未配置 DeepSeek API Key（可在本插件设置页填写，或写入 DSH 凭据库的 DEEPSEEK_API_KEY）"
-          patch.balance = {}
-        }
+        // 凭据服务已明确回答“没有 Key”：立即清空
+        patch.balanceKeyStatus = "missing"
+        patch.balanceKeyHint = ""
+        patch.balanceError = "未配置 DeepSeek API Key（可在本插件设置页保存到 DSH 凭据库，或写入凭据库的 DEEPSEEK_API_KEY）"
+        patch.balance = {}
         scheduleMissingRetry()
       }
 
@@ -960,16 +960,30 @@ function applyImpl(ctx, config) {
   }
 
   // 切换激活源 / 手动刷新时如果正有一次拉取在飞，inflight 去重会把「新诉求」并进旧一轮
-  // （旧一轮按旧源取数）。这里记一次待办，等在飞的那轮结束后按最新配置补跑一轮，
-  // 保证「一键切源」永远能看到新源数据（只合并一次，不会级联）。
+  // （旧一轮按旧源取数）。这里记下待办，并由唯一的 pendingRun 串行处理：只要还有在飞的轮次
+  // 或新的强制诉求，就等它结束后按最新配置补跑，直到全部清空——不会因另一处 refreshAll
+  // 抢先占住 inflight 而丢掉 force 标志。
   function refreshSoon(force) {
-    if (!inflight) return refreshAll(force).catch(function () {})
-    pendingForce = pendingForce || force
-    return inflight.then(function () {
-      const f = pendingForce
-      pendingForce = null
-      return refreshAll(f === true).catch(function () {})
-    })
+    if (!inflight && !pendingRun) return refreshAll(force).catch(function () {})
+    pendingForce = pendingForce || force === true
+    if (!pendingRun) {
+      pendingRun = (async function () {
+        try {
+          while (inflight || pendingForce) {
+            if (inflight) {
+              try { await inflight } catch (e) { /* 本轮错误由 refreshAll 内部记录，这里只等它结束 */ }
+              continue
+            }
+            const f = pendingForce
+            pendingForce = false
+            await refreshAll(f).catch(function () {})
+          }
+        } finally {
+          pendingRun = null
+        }
+      })()
+    }
+    return pendingRun
   }
 
   let autoDisposer = null
@@ -1003,7 +1017,7 @@ function applyImpl(ctx, config) {
   })
 
   ctx.effect(function () {
-    refreshAll()
+    refreshAll().catch(function () {})
     applyAutoRefresh()
     return function () {
       if (autoDisposer) {

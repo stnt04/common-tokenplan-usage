@@ -19,7 +19,7 @@ export const FX_SOURCES = [
 export { GO_DATA_SNAPSHOT }
 
 // UA 只在这里定义一次，宿主半侧 import 复用（避免版本号两处漂移）
-export const USER_AGENT = "common-tokenplan-usage/4.0.2 (+DeepSeek Harness plugin; fork of verneuil/dsh-opencode-go-usage)"
+export const USER_AGENT = "common-tokenplan-usage/4.0.3 (+DeepSeek Harness plugin; fork of verneuil/dsh-opencode-go-usage)"
 const UA = USER_AGENT
 
 /**
@@ -31,6 +31,7 @@ const UA = USER_AGENT
 export async function fetchGoModelsLive(timeoutMs) {
   const res = await fetch(GO_MODELS_URL, {
     headers: { "user-agent": UA, accept: "application/json" },
+    redirect: "error",
     signal: AbortSignal.timeout(timeoutMs || 20000),
   })
   if (!res.ok) throw new Error("官方模型接口返回 HTTP " + res.status)
@@ -61,6 +62,7 @@ export async function fetchFxLive(timeoutMs) {
     try {
       const res = await fetch(src.url, {
         headers: { "user-agent": UA, accept: "application/json" },
+        redirect: "error",
         signal: AbortSignal.timeout(timeoutMs || 20000),
       })
       if (!res.ok) throw new Error("HTTP " + res.status)

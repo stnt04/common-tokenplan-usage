@@ -34,7 +34,7 @@ An unofficial DeepSeek Harness plugin that folds **DeepSeek official balance**, 
 1. **Command Code** — 5 h / weekly windows from the official `windowLimits` (credits); the monthly ring is derived from a community planId map; plan / credits-left / billing period / account shown in the popover and settings page.
 2. **Aliyun Qwen Token Plan (personal)** — console-Cookie session reads the official used-ratios (monthly / weekly / 5 h, whichever the current billing period actually returns); credits-left is derived from the tier quota and clearly labelled as derived.
 3. **Single active source, one-click switch** — a three-way segmented control at the top of the settings "Usage data" tab and inside the hover popover. Each refresh only fetches the active source + DeepSeek balance; per-source last-good snapshots are kept independently.
-4. **Four credentials, configured separately** — OCG key and DeepSeek key (upstream) plus Command Code key and Qwen Cookie (+ optional sec_token fallback). Every credential resolves: manual field → DSH credential store → environment.
+4. **Four credentials, configured separately** — OCG key and DeepSeek key (upstream) plus Command Code key and Qwen Cookie (+ optional sec_token fallback). The settings page's **Save / Clear** now read and write the DSH credential store (`remote.credentials`); keys and cookies are no longer written into this plugin's config. Legacy manual fields already stored in old configs are still read for compatibility.
 
 ## Install
 
@@ -43,6 +43,8 @@ DSH → **Plugins → Add plugin → paste the absolute path of this directory**
 ```
 github:stnt04/common-tokenplan-usage
 ```
+
+> Compatibility: `engines.dsh: ^0.3.0-rc.3`, verified on DSH **0.3.0-rc.3** (Host Config projection, settings write-back and client slot registration). Earlier 0.1.x / 0.2.x releases and earlier 0.3 prereleases are not verified and are not admitted by the manifest.
 
 (paste the absolute local path instead when the repo is private or you run from disk):
 
@@ -54,7 +56,7 @@ The settings namespace follows the row id, so old config does not carry over aut
 
 | Upstream (opencode-go-usage) | Here (common-tokenplan-usage) |
 | --- | --- |
-| OCG / DeepSeek API keys | General tab → same two fields (or leave empty to use the DSH credential store, which works out of the box) |
+| OCG / DeepSeek API keys | General tab → same two fields, enter and save (written to the DSH credential store; keys already in the store are picked up automatically) |
 | Pill position / colors / minimal mode etc. | Re-set in the UI, or import the JSON exported by the old plugin's "General → Export settings" (key-compatible; the extra `activeProvider` simply defaults to opencode) |
 
 ## Data sources & semantics
@@ -81,26 +83,28 @@ GET https://open.er-api.com/v6/latest/USD  etc.        # FX (keyless)
 
 ## Credentials
 
-Per source, highest priority first:
+**Saving / clearing in the settings page writes this plugin's own entries in the DSH credential store** (DSH 0.3.x `remote.credentials.set/unset`, stored in the credential backend such as `~/.dsh/.credentials.yaml`), not this plugin's `cordis.patch.yml`, and **never touches shared DSH credentials used by other features**:
 
-| Source | Settings field | DSH credential store | Environment |
-| --- | --- | --- | --- |
-| OpenCode Go | `apiKey` | `OPENCODE_GO_API_KEY` (then `OPENCODE_API_KEY`) | — |
-| DeepSeek | `deepseekApiKey` | `DEEPSEEK_API_KEY` | — |
-| Command Code | `commandcodeApiKey` | `COMMANDCODE_API_KEY` | `COMMANDCODE_API_KEY` |
-| Qwen Cookie | `aliyunCookie` (whole header line) | `QIANWENAI_CONSOLE_COOKIE` (then `BAILIAN_CONSOLE_COOKIE`) | `QIANWENAI_CONSOLE_COOKIE` |
-| Qwen sec_token (optional fallback) | `aliyunSecToken` | — | — |
+| Source | Plugin-private reference written on Save | Fallback references after Clear (shared DSH credentials / env) |
+| --- | --- | --- |
+| OpenCode Go key | `COMMON_TOKENPLAN_USAGE_OPENCODE_GO_API_KEY` | `OPENCODE_GO_API_KEY` → `OPENCODE_API_KEY` (and env vars) |
+| DeepSeek key | `COMMON_TOKENPLAN_USAGE_DEEPSEEK_API_KEY` | `DEEPSEEK_API_KEY` (and env var) |
+| Command Code key | `COMMON_TOKENPLAN_USAGE_COMMANDCODE_API_KEY` | `COMMANDCODE_API_KEY` (and env var) |
+| Qwen Cookie (whole line) | `COMMON_TOKENPLAN_USAGE_QIANWENAI_COOKIE` | `QIANWENAI_CONSOLE_COOKIE` → `BAILIAN_CONSOLE_COOKIE` (and env vars) |
+| Qwen sec_token (optional fallback) | `COMMON_TOKENPLAN_USAGE_QIANWENAI_SEC_TOKEN` | `QIANWENAI_CONSOLE_SEC_TOKEN` (and env var) |
+
+**Resolution order**: legacy manual fields (`apiKey` / `deepseekApiKey` / `commandcodeApiKey` / `aliyunCookie` / `aliyunSecToken`, kept only for old configs) → the plugin-private references above → shared DSH credential references (which themselves fall back to environment) → process environment. Manual values saved by 4.0.2 and earlier in `cordis.patch.yml` still win; clicking **Save** or **Clear** on that row writes/removes the plugin-private reference and clears the legacy field, completing the migration and removing the plaintext value from the config. Clear never deletes a shared DSH key — it only removes the plugin's override, then falls back to shared credentials/env.
 
 **Getting the Qwen Cookie**: sign in to the Token Plan page on `platform.qianwenai.com` → F12 Network → refresh → any same-origin request → Request Headers → copy the **entire Cookie line** and paste it into the settings page. It usually lasts a few weeks; when the pill reports an expired session, re-login and re-copy.
 
-**Security**: keys/cookies are stored only in local plugin settings (secret fields; the UI shows masks only — the Cookie mask never reveals its value, just "configured + length"); requests go only to the fixed hosts above with `redirect: "error"`; error texts contain no cookie material; exported settings never include credentials.
+**Security**: newly saved keys/cookies go to the DSH credential store (the UI shows masks only — the Cookie mask never reveals its value, just "configured + length") and no longer enter plugin config; legacy plaintext config fields remain readable for compatibility and are removed on the next Save/Clear. Every outbound request (OCG, DeepSeek balance, CC, Qwen, model table, FX) uses `redirect: "error"`; error texts contain no cookie material; exported settings never include credentials.
 
 ## New config fields
 
 | Field | Meaning |
 | --- | --- |
 | `activeProvider` | `opencode` (default) / `commandcode` / `aliyun`; switching triggers a forced refresh |
-| `commandcodeApiKey`, `aliyunCookie`, `aliyunSecToken` | credentials (all `secret`) |
+| `commandcodeApiKey`, `aliyunCookie`, `aliyunSecToken` | legacy manual credential fields (old configs only; new saves go to the DSH credential store) |
 | `ccKeyStatus/ccKeyHint/ccError/ccUsage/ccPlan/ccCredits/ccUserName/ccLimited/ccExceededWindow` | Command Code derived snapshot (host-written, client-read) |
 | `aliKeyStatus/aliKeyHint/aliError/aliUsage/aliPlan/aliQuota` | Qwen derived snapshot (same) |
 
@@ -110,7 +114,7 @@ The pill's left "quota left" follows the active source: OCG = model quota conver
 
 - **Unofficial reverse-engineered contracts** for Command Code and the Qwen gateway — field names and edges come from the open-source implementations below; upstream changes surface as named errors without affecting other sources.
 - CC monthly total and Qwen credits-left are **derived** values (labelled in the UI); the percentages themselves are official.
-- Parsing and degradation paths are covered by offline unit tests and local mock integration tests, but **not yet exercised against a live Command Code key / real Qwen cookie session**. Report issues via the settings-page error texts.
+- Parsing and degradation paths are covered by offline unit tests and local mock integration tests. The Qwen chain has a real-account test record in CHANGELOG 4.0.2 (2026-12-09); **Command Code has no recorded live end-to-end run**. Report issues via the settings-page error texts.
 - Provided as-is under MIT.
 
 ## Tests (offline, no network)
@@ -119,9 +123,11 @@ The pill's left "quota left" follows the active source: OCG = model quota conver
 node test/unit.test.mjs     # 25 assertions: parsers / conversions / envelopes / degradation
 node test/mock.test.mjs     # 11 assertions: full fetch chains against a local HTTP mock
 node test/i18n-check.mjs    # zh/en dictionary coverage & symmetry
+node test/client-smoke.mjs  # dependency-free browser-bundle smoke (slot registration / remote.credentials / PaceChart Hooks order)
+node test/schema-smoke.mjs  # builds Config with the host's real schemastery (DSH_PROFILE_DIR or a profile dir argument)
 ```
 
-(The `test/` directory sits next to the plugin package and is not part of the installed bundle.)
+(The `test/` directory lives in the repository root and is not part of the installed bundle. `npm test` runs all five; `schema-smoke` needs `@deepseek-ai/schemastery` resolvable from `DSH_PROFILE_DIR` or the profile directory passed as an argument.)
 
 ## Reference implementations (contract provenance)
 

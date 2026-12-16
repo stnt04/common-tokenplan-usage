@@ -770,35 +770,45 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
     return cur + ' ';
   }
   // 手动刷新：递增 refreshRequest 触发宿主重新拉取（余额 + 用量同轮），
-  // 然后轮询等待 lastUpdated 变化
+  // 然后轮询等待 lastUpdated 变化。返回 cancel()：组件卸载/重新发起时停掉定时器与回调。
   function requestRefresh(remote, view, opts) {
+    var cancelled = false;
+    var iv = null;
+    var cancel = function () {
+      cancelled = true;
+      if (iv !== null) { clearInterval(iv); iv = null; }
+    };
     var before = nsValue(view).lastUpdated || '';
     if (opts.onStart) opts.onStart();
     updateNs(remote, view, { refreshRequest: (nsValue(view).refreshRequest || 0) + 1 }, function (err, newView) {
+      if (cancelled) return;
       if (err || !newView) {
         if (opts.onDone) opts.onDone(false, err || '', null);
         return;
       }
       if (opts.onView) opts.onView(newView);
       var tries = 0;
-      var iv = setInterval(function () {
+      iv = setInterval(function () {
         tries++;
         readNs(remote).then(function (nv) {
-          if (!nv) return;
+          if (cancelled || !nv) return;
           var val = nsValue(nv);
           if (val.lastUpdated && val.lastUpdated !== before) {
             clearInterval(iv);
+            iv = null;
             if (opts.onView) opts.onView(nv);
             var uerr = activeUsageError(val);
             if (opts.onDone) opts.onDone(!(uerr || val.balanceError), uerr || val.balanceError || '', nv);
           } else if (tries >= 12) {
             clearInterval(iv);
+            iv = null;
             if (opts.onView) opts.onView(nv);
             if (opts.onDone) opts.onDone(false, ERR_TIMEOUT, nv);
           }
         }).catch(function () {});
       }, 600);
     });
+    return cancel;
   }
 
   // ---------- 位置锚定引擎 ----------
@@ -1053,13 +1063,13 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       'ali.leftExactOf': '剩余 {left} / {total} Cr',
       'ali.denominatorFailed': 'quota-config 未取到：百分比为官方直给，剩余 Credits 暂不折算',
       'ali.estimateHint': '剩余 Credits = 档位额度 × (1 − 官方已用比例)，为折算值；百分比为官方直给',
-      'field.ccKey': 'Command Code API Key（可选覆盖）',
-      'field.ccKey.hint': '留空 = 使用 DSH 凭据库的 COMMANDCODE_API_KEY · 当前 {mask} · Key 从 commandcode.ai/settings 获取',
-      'field.aliCookie': '千问平台 Cookie（可选覆盖）',
-      'field.aliCookie.hint': '留空 = 使用 DSH 凭据库的 QIANWENAI_CONSOLE_COOKIE · 当前 {mask}',
+      'field.ccKey': 'Command Code API Key',
+      'field.ccKey.hint': '点「保存」写入本插件在 DSH 凭据库的独立条目（不改共享 Key；不再写插件配置）· 清空/留空回退到 COMMANDCODE_API_KEY / 环境变量 · 当前 {mask} · Key 从 commandcode.ai/settings 获取',
+      'field.aliCookie': '千问平台 Cookie',
+      'field.aliCookie.hint': '点「保存」写入本插件在 DSH 凭据库的独立条目（不改共享 Cookie；不再写插件配置）· 清空/留空回退到 QIANWENAI_CONSOLE_COOKIE / 环境变量 · 当前 {mask}',
       'field.aliCookie.steps': '获取：浏览器登录 platform.qianwenai.com 的 Token Plan 用量页 → F12 Network → 刷新 → 任一同域请求 → Request Headers → 复制整行 Cookie。会话过期后需重新登录并重抄。',
       'field.aliToken': '千问 sec_token（可选兜底）',
-      'field.aliToken.hint': '正常全自动获取（info.json）；仅在自动获取失败时手动兜底。会话过期时手配无效，请重抄 Cookie',
+      'field.aliToken.hint': '正常全自动获取（info.json）；仅在自动获取失败时手动兜底。点「保存」写入本插件在 DSH 凭据库的独立条目；会话过期时手配无效，请重抄 Cookie',
       'ph.cookie': 'a=…; b=…（整行 Cookie）',
       'ph.secToken': 'sec_token（通常无需填写）',
       'float.failed': '刷新失败：{err}（点击重试，拖动可移动位置）',
@@ -1219,16 +1229,18 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       'field.interval.aria': '自动刷新间隔（分钟）',
       'field.widget.shown': '显示中（{anchor}）',
       'field.widget.hidden': '已隐藏（后台仍按间隔刷新）',
-      'field.dsKey': 'DeepSeek API Key（可选覆盖）',
-      'field.dsKey.hint': '留空 = 使用 DSH 凭据库的 DEEPSEEK_API_KEY · 当前 {mask}',
-      'field.ocgKey': 'OpenCode Go API Key（可选覆盖）',
-      'field.ocgKey.hint': '留空 = 使用 DSH 凭据库的 OPENCODE_GO_API_KEY · 当前 {mask}',
-      'ph.key': 'sk-...（留空则不覆盖）',
+      'field.dsKey': 'DeepSeek API Key',
+      'field.dsKey.hint': '点「保存」写入本插件在 DSH 凭据库的独立条目（不改共享 Key；不再写插件配置）· 清空/留空回退到 DEEPSEEK_API_KEY / 环境变量 · 当前 {mask}',
+      'field.ocgKey': 'OpenCode Go API Key',
+      'field.ocgKey.hint': '点「保存」写入本插件在 DSH 凭据库的独立条目（不改共享 Key；不再写插件配置）· 清空/留空回退到 OPENCODE_GO_API_KEY / 环境变量 · 当前 {mask}',
+      'ph.key': 'sk-...（写入 DSH 凭据库）',
       'msg.saveFailed': '保存失败：{err}',
       'msg.unknownErr': '未知错误',
       'msg.needKey': '请输入 Key 后再保存',
-      'msg.keySaved': '{which} Key 已保存',
-      'msg.cleared': '已清空，改用 DSH 凭据库',
+      'msg.keySaved': '{which} 已保存到 DSH 凭据库（本插件条目）',
+      'msg.cleared': '已清空本插件保存的凭据（回退到 DSH 共享凭据 / 环境变量）',
+      'msg.credUnavailable': '当前宿主未提供凭据写入接口（需要 DSH 0.3.x 的 remote.credentials），无法保存',
+      'msg.credSavedRefreshFailed': '已更新 DSH 凭据库，但刷新界面状态失败：{err}',
       'msg.invalidMinutes': '请输入有效的分钟数（0.5 ~ 1440）',
       'msg.timeout': '刷新超时',
       'msg.intervalSet': '自动刷新间隔已设为 {n} 分钟',
@@ -1339,13 +1351,13 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       'ali.leftExactOf': '{left} / {total} Cr left',
       'ali.denominatorFailed': 'quota-config unavailable: percentages are official; credits-left not derived for now',
       'ali.estimateHint': 'Credits left = tier quota × (1 − official used ratio), a derived value; percentages are official',
-      'field.ccKey': 'Command Code API key (optional override)',
-      'field.ccKey.hint': 'Empty = use COMMANDCODE_API_KEY from the DSH credential store · current {mask} · get the key at commandcode.ai/settings',
-      'field.aliCookie': 'Qwen console Cookie (optional override)',
-      'field.aliCookie.hint': 'Empty = use QIANWENAI_CONSOLE_COOKIE from the DSH credential store · current {mask}',
+      'field.ccKey': 'Command Code API key',
+      'field.ccKey.hint': 'Save writes this plugin\'s own DSH credential entry (shared keys untouched; no longer into plugin config) · empty/cleared falls back to COMMANDCODE_API_KEY / env · current {mask} · get the key at commandcode.ai/settings',
+      'field.aliCookie': 'Qwen console Cookie',
+      'field.aliCookie.hint': 'Save writes this plugin\'s own DSH credential entry (shared cookies untouched; no longer into plugin config) · empty/cleared falls back to QIANWENAI_CONSOLE_COOKIE / env · current {mask}',
       'field.aliCookie.steps': 'How to get it: sign in to the Token Plan page on platform.qianwenai.com → F12 Network → refresh → any same-origin request → Request Headers → copy the whole Cookie line. Re-copy after the session expires.',
       'field.aliToken': 'Qwen sec_token (optional fallback)',
-      'field.aliToken.hint': 'Normally fetched automatically (info.json); manual fallback only. Useless when the session expired — re-copy the Cookie instead',
+      'field.aliToken.hint': 'Normally fetched automatically (info.json); manual fallback only. Save writes this plugin\'s own DSH credential entry. Useless when the session expired — re-copy the Cookie instead',
       'ph.cookie': 'a=…; b=… (full Cookie header)',
       'ph.secToken': 'sec_token (usually not needed)',
       'float.failed': 'Refresh failed: {err} (click to retry, drag to move)',
@@ -1506,16 +1518,18 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       'field.interval.aria': 'Auto-refresh interval (minutes)',
       'field.widget.shown': 'Shown ({anchor})',
       'field.widget.hidden': 'Hidden (still refreshing on schedule)',
-      'field.dsKey': 'DeepSeek API key (optional override)',
-      'field.dsKey.hint': 'Empty = use DEEPSEEK_API_KEY from the DSH credential store · current {mask}',
-      'field.ocgKey': 'OpenCode Go API key (optional override)',
-      'field.ocgKey.hint': 'Empty = use OPENCODE_GO_API_KEY from the DSH credential store · current {mask}',
-      'ph.key': 'sk-... (empty = keep current)',
+      'field.dsKey': 'DeepSeek API key',
+      'field.dsKey.hint': 'Save writes this plugin\'s own DSH credential entry (shared keys untouched; no longer into plugin config) · empty/cleared falls back to DEEPSEEK_API_KEY / env · current {mask}',
+      'field.ocgKey': 'OpenCode Go API key',
+      'field.ocgKey.hint': 'Save writes this plugin\'s own DSH credential entry (shared keys untouched; no longer into plugin config) · empty/cleared falls back to OPENCODE_GO_API_KEY / env · current {mask}',
+      'ph.key': 'sk-... (written to the DSH credential store)',
       'msg.saveFailed': 'Save failed: {err}',
       'msg.unknownErr': 'unknown error',
       'msg.needKey': 'Enter a key before saving',
-      'msg.keySaved': '{which} key saved',
-      'msg.cleared': 'Cleared — using the DSH credential store',
+      'msg.keySaved': '{which} saved to the DSH credential store (plugin entry)',
+      'msg.cleared': 'Cleared this plugin\'s saved credential (falls back to shared DSH credentials / env)',
+      'msg.credUnavailable': 'This host exposes no credential write API (remote.credentials from DSH 0.3.x is required)',
+      'msg.credSavedRefreshFailed': 'DSH credential store updated, but refreshing the displayed status failed: {err}',
       'msg.invalidMinutes': 'Enter a valid number of minutes (0.5–1440)',
       'msg.timeout': 'refresh timed out',
       'msg.intervalSet': 'Auto-refresh interval set to {n} min',
@@ -1944,6 +1958,7 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
     var loadingTimerRef = React.useRef(null);
     var manualBusyRef = React.useRef(false);
     var revealRef = React.useRef(null);
+    var refreshCancelRef = React.useRef(null);
     var cardElRef = React.useRef(null);
     var cfgRef = React.useRef(DEFAULT_ANCHORS);
     // 刷新反馈：跟踪宿主写入的 lastUpdated（出结果）/ refreshRequest（手动触发）/ refreshTick（开始拉取）
@@ -2096,6 +2111,7 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
 
     React.useEffect(function () {
       return function () {
+        if (refreshCancelRef.current) { refreshCancelRef.current(); refreshCancelRef.current = null; }
         if (revertRef.current) clearTimeout(revertRef.current);
         if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
         if (loadingTimerRef.current) clearTimeout(loadingTimerRef.current);
@@ -2112,7 +2128,8 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       var busyWatchdog = setTimeout(function () { manualBusyRef.current = false; }, 30000);
       stopAutoLoading();
       if (revertRef.current) { clearTimeout(revertRef.current); revertRef.current = null; }
-      requestRefresh(remote, viewRef.current, {
+      if (refreshCancelRef.current) { refreshCancelRef.current(); refreshCancelRef.current = null; }
+      refreshCancelRef.current = requestRefresh(remote, viewRef.current, {
         onStart: function () { setRefreshState('loading'); },
         onView: function (nv) {
           setView(nv);
@@ -2121,6 +2138,7 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
           if (v.refreshMinutes) setRefreshMinutes(v.refreshMinutes);
         },
         onDone: function (ok) {
+          refreshCancelRef.current = null;
           clearTimeout(busyWatchdog);
           manualBusyRef.current = false;
           stopAutoLoading();
@@ -2574,6 +2592,18 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
     var pace = props.pace;
     var t = props.t || tZh;
     var compact = !!props.compact;
+    // 注意：所有 Hooks 必须在任何条件 return 之前调用。paceOf() 在账期最初 1% 会返回
+    // forecast === null 的对象，且父级用对象真值判断是否挂载本组件；若把 useLayoutEffect
+    // 放在下面这个提前 return 之后，账期跨过 1% 阈值时 Hooks 数量会 3→4 变化 → React 崩溃。
+    React.useLayoutEffect(function () {
+      if (!pace || pace.forecast === null) return;
+      var el = paceRef.current;
+      if (!el) return;
+      var v = el.querySelector('.ocgu-pace-sideval');
+      if (!v) return;
+      var w = Math.ceil(v.getBoundingClientRect().width) + 14;
+      if (w !== sideW) setSideW(w);
+    });
     if (!pace || pace.forecast === null) return null;
     var H = compact ? 58 : 84;
     // 纵轴固定 0~100：超额的延长线打到 100% 虚线就停止，不再自动放大纵轴
@@ -2617,14 +2647,7 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
     };
     var onLeave = function () { if (hover) setHover(null); };
     // 右侧百分比列：宽度按标签实测宽度 + 14px 间距动态给，避免固定让出一大截空白
-    React.useLayoutEffect(function () {
-      var el = paceRef.current;
-      if (!el) return;
-      var v = el.querySelector('.ocgu-pace-sideval');
-      if (!v) return;
-      var w = Math.ceil(v.getBoundingClientRect().width) + 14;
-      if (w !== sideW) setSideW(w);
-    });
+    // （测量的 useLayoutEffect 已移到函数顶部、提前 return 之前）
     // 悬停浮窗位置：默认贴在折线点上方，贴顶时翻到点下方；水平夹在两端留边
     var tipStyle = null, tipHy = 0, tipLeft = 0;
     if (hover) {
@@ -2863,6 +2886,7 @@ function SettingsPage(props) {
     var tickState = React.useState(0);
     var setTick = tickState[1];
     var viewRef = React.useRef(null);
+    var refreshCancelRef = React.useRef(null);
     viewRef.current = view;
 
     React.useEffect(function () {
@@ -2888,6 +2912,7 @@ function SettingsPage(props) {
       }
       return function () {
         alive = false;
+        if (refreshCancelRef.current) { refreshCancelRef.current(); refreshCancelRef.current = null; }
         clearInterval(iv);
         clearInterval(cd);
         if (offRemote) offRemote();
@@ -3074,9 +3099,11 @@ function SettingsPage(props) {
 
     var refresh = function () {
       setLoading(true);
-      requestRefresh(remote, viewRef.current, {
+      if (refreshCancelRef.current) { refreshCancelRef.current(); refreshCancelRef.current = null; }
+      refreshCancelRef.current = requestRefresh(remote, viewRef.current, {
         onView: apply,
         onDone: function (ok, m) {
+          refreshCancelRef.current = null;
           setLoading(false);
           say('refresh',
             ok ? t('settings.updated', { time: fmtTime(nsValue(viewRef.current).lastUpdated) })
@@ -3086,13 +3113,46 @@ function SettingsPage(props) {
       });
     };
 
-    // 凭据保存/清空（四路：ds / ocg / cc / ali Cookie / ali sec_token）
+    // 凭据保存/清空（五路：ds / ocg / cc / ali Cookie / ali sec_token）
+    // 0.3.x 起不再把明文 Key/Cookie 写进插件配置（cordis.patch.yml），而是经 DSH 凭据库的
+    // remote.credentials.set/unset 写入 .credentials.yaml。field 是旧版手动字段名：
+    // 保留读取以兼容旧配置；在设置页保存/清空时会把它清空（完成迁移），并把 refreshRequest +1
+    // 让宿主立即重新解析凭据。ref 是 DSH 凭据引用名（也是高级用户可直接配置的环境变量名）。
+    // ref = 本插件在 DSH 凭据库里的独立条目（不发往共享引用）：保存/清空不会影响
+    // 用户给 DSH 其它功能配置的 DEEPSEEK_API_KEY / OPENCODE_GO_API_KEY 等；
+    // 这些独立条目为空时，宿主按「共享引用 → 环境变量」回落（顺序见 index.js 的 *_CREDENTIALS）。
     var CRED_FIELDS = {
-      ds: { field: 'deepseekApiKey', row: 'dsKey', name: 'DeepSeek', max: 512 },
-      ocg: { field: 'apiKey', row: 'ocgKey', name: 'OpenCode Go', max: 512 },
-      cc: { field: 'commandcodeApiKey', row: 'ccKey', name: 'Command Code', max: 512 },
-      aliCookie: { field: 'aliyunCookie', row: 'aliCookie', name: 'Qianwen Cookie', max: 65536 },
-      aliToken: { field: 'aliyunSecToken', row: 'aliToken', name: 'sec_token', max: 8192 }
+      ds: { field: 'deepseekApiKey', row: 'dsKey', name: 'DeepSeek', max: 512, ref: 'COMMON_TOKENPLAN_USAGE_DEEPSEEK_API_KEY' },
+      ocg: { field: 'apiKey', row: 'ocgKey', name: 'OpenCode Go', max: 512, ref: 'COMMON_TOKENPLAN_USAGE_OPENCODE_GO_API_KEY' },
+      cc: { field: 'commandcodeApiKey', row: 'ccKey', name: 'Command Code', max: 512, ref: 'COMMON_TOKENPLAN_USAGE_COMMANDCODE_API_KEY' },
+      aliCookie: { field: 'aliyunCookie', row: 'aliCookie', name: 'Qianwen Cookie', max: 65536, ref: 'COMMON_TOKENPLAN_USAGE_QIANWENAI_COOKIE' },
+      aliToken: { field: 'aliyunSecToken', row: 'aliToken', name: 'sec_token', max: 8192, ref: 'COMMON_TOKENPLAN_USAGE_QIANWENAI_SEC_TOKEN' }
+    };
+    var credentialsOf = function (rm) {
+      var c = rm && rm.credentials;
+      return c && typeof c.set === 'function' && typeof c.unset === 'function' ? c : null;
+    };
+    // 凭据库已更新后：清掉旧版明文配置字段 + 请求宿主立刻重新解析。
+    // 若这步失败不回滚凭据，也仍向用户说明凭据已更新、只是状态刷新失败。
+    var afterCredentialChange = function (rowId, def, okText) {
+      var patch = {};
+      patch[def.field] = '';
+      patch.refreshRequest = (nsValue(viewRef.current).refreshRequest || 0) + 1;
+      updateNs(remote, viewRef.current, patch, function (err, nv) {
+        if (!err && nv) apply(nv);
+        if (err || !nv) {
+          say(rowId, t('msg.credSavedRefreshFailed', { err: err || t('msg.unknownErr') }), 'error');
+          return;
+        }
+        say(rowId, okText);
+      });
+    };
+    var clearCredentialDraft = function (which) {
+      if (which === 'ds') setDsKeyDraft('');
+      else if (which === 'cc') setCcKeyDraft('');
+      else if (which === 'aliCookie') setAliCookieDraft('');
+      else if (which === 'aliToken') setAliTokenDraft('');
+      else setOcgKeyDraft('');
     };
     var saveKey = function (which) {
       var def = CRED_FIELDS[which] || CRED_FIELDS.ocg;
@@ -3100,7 +3160,7 @@ function SettingsPage(props) {
       var draft = (which === 'ds' ? dsKeyDraft : which === 'cc' ? ccKeyDraft
         : which === 'aliCookie' ? aliCookieDraft : which === 'aliToken' ? aliTokenDraft : ocgKeyDraft).trim();
       if (!draft) { say(rowId, t('msg.needKey'), 'error'); return; }
-      // 长度护栏：防止误粘贴整段文本把配置撑大（Cookie 上限 64KB，与宿主侧清洗一致）
+      // 长度护栏：防止误粘贴整段文本把凭据撑得过大（Cookie 上限 64KB，与宿主侧清洗一致）
       if (draft.length > def.max) { say(rowId, t('msg.keyTooLong'), 'error'); return; }
       // Cookie 必须单行可打印 ASCII（宿主侧同款校验，先在本地拦下换行/控制字符）
       if (which === 'aliCookie') {
@@ -3108,28 +3168,32 @@ function SettingsPage(props) {
         if (!cleaned || /[^\x20-\x7e]/.test(cleaned)) { say(rowId, t('msg.cookieInvalid'), 'error'); return; }
         draft = cleaned;
       }
-      var patch = {};
-      patch[def.field] = draft;
-      updateNs(remote, viewRef.current, patch, function (err, nv) {
-        if (err || !nv) { say(rowId, t('msg.saveFailed', { err: err || t('msg.unknownErr') }), 'error'); return; }
-        apply(nv);
-        if (which === 'ds') setDsKeyDraft('');
-        else if (which === 'cc') setCcKeyDraft('');
-        else if (which === 'aliCookie') setAliCookieDraft('');
-        else if (which === 'aliToken') setAliTokenDraft('');
-        else setOcgKeyDraft('');
-        say(rowId, t('msg.keySaved', { which: def.name }));
+      var creds = credentialsOf(remote);
+      if (!creds) { say(rowId, t('msg.credUnavailable'), 'error'); return; }
+      creds.set(def.ref, draft).then(function (res) {
+        if (!res || !res.ok) {
+          say(rowId, t('msg.saveFailed', { err: (res && res.error && res.error.message) || t('msg.unknownErr') }), 'error');
+          return;
+        }
+        clearCredentialDraft(which);
+        afterCredentialChange(rowId, def, t('msg.keySaved', { which: def.name }));
+      }).catch(function (e) {
+        say(rowId, t('msg.saveFailed', { err: (e && e.message) || String(e) }), 'error');
       });
     };
     var clearKey = function (which) {
       var def = CRED_FIELDS[which] || CRED_FIELDS.ocg;
       var rowId = def.row;
-      var patch = {};
-      patch[def.field] = '';
-      updateNs(remote, viewRef.current, patch, function (err, nv) {
-        if (err || !nv) { say(rowId, t('msg.saveFailed', { err: err || t('msg.unknownErr') }), 'error'); return; }
-        apply(nv);
-        say(rowId, t('msg.cleared'));
+      var creds = credentialsOf(remote);
+      if (!creds) { say(rowId, t('msg.credUnavailable'), 'error'); return; }
+      creds.unset(def.ref).then(function (res) {
+        if (!res || !res.ok) {
+          say(rowId, t('msg.saveFailed', { err: (res && res.error && res.error.message) || t('msg.unknownErr') }), 'error');
+          return;
+        }
+        afterCredentialChange(rowId, def, t('msg.cleared'));
+      }).catch(function (e) {
+        say(rowId, t('msg.saveFailed', { err: (e && e.message) || String(e) }), 'error');
       });
     };
     // 切换激活源：宿主立即拉新源（force）；本地视图即时切换（各源历史快照独立保留）
@@ -3417,6 +3481,8 @@ function SettingsPage(props) {
         }
         if (k === 'widgetScale') val = clampImport(val, 0.8, 2);
         if (k === 'refreshMinutes') val = clampImport(val, 0.5, 1440);
+        // 位置偏移（相对锚线的像素）：限制在 ±100000 内，避免导入 1e308 之类把浮窗永久丢出视口
+        if (k === 'widgetOffsetX' || k === 'widgetOffsetY') val = clampImport(val, -100000, 100000);
         if (k === 'percentMode' && val !== 'used' && val !== 'left') continue;
         if (k === 'activeProvider' && PROVIDERS.indexOf(val) < 0) continue;
         if (k === 'currencyMode' && ['auto', 'cny', 'usd'].indexOf(val) < 0) continue;
@@ -4358,9 +4424,12 @@ function SettingsPage(props) {
     var remoteOf = function () {
       var remote = ctx.get('remote');
       var settings = ctx.get('remote.settings');
+      var credentials = ctx.get('remote.credentials');
       if (!remote || typeof remote !== 'object' || typeof remote.$on !== 'function') return null;
       if (!settings || typeof settings !== 'object' || typeof settings.describe !== 'function' || typeof settings.update !== 'function') return null;
-      return { $on: remote.$on.bind(remote), settings: settings };
+      // credentials 允缺：缺失时只影响“保存/清空凭据”，不影响读取用量与其它设置
+      if (!credentials || typeof credentials !== 'object') credentials = remote.credentials || null;
+      return { $on: remote.$on.bind(remote), settings: settings, credentials: credentials };
     };
     // 注册中英字典 —— 官方外部客户端插件写法：ctx.locale.register(ns, localeId, dict)。
     // 🚩 语言服务必须在 inject 里声明（官方 README：`export const inject = ['locale']`）：
@@ -4573,8 +4642,8 @@ function SettingsPage(props) {
     ctx.effect(function () { return function () { if (timer !== null) clearTimeout(timer); }; });
   }
 
-  // 客户端 inject：remote.settings 显式声明（官方写法），ctx.get 兜底保留，双保险。
-  module.exports = { name: 'common-tokenplan-usage', inject: ['slots', 'locale', 'remote', 'remote.settings'], apply: apply };
+  // 客户端 inject：remote.settings / remote.credentials 显式声明（官方写法），ctx.get 兜底保留，双保险。
+  // remote.credentials（DSH 0.3.x）用于把 Key/Cookie 写入 DSH 凭据库，不再写进插件配置。
+  module.exports = { name: 'common-tokenplan-usage', inject: ['slots', 'locale', 'remote', 'remote.settings', 'remote.credentials'], apply: apply };
   return module.exports;
 }});
-

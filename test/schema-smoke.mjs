@@ -3,24 +3,33 @@
 // volatile 字段确实被投影出来；③ 默认值可被 schema 校验通过。
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
+import os from "node:os"
 import path from "node:path"
 
 // 用法：node test/schema-smoke.mjs [profileDir] [pluginDir]
-// profileDir 默认取 DSH_HOME 的 desktop profile（用于解析宿主真实的 @deepseek-ai/schemastery）；
-// pluginDir 默认本仓库根。
+// profileDir 默认取 DSH_PROFILE_DIR；未设置时回退到 ~/.dsh/profiles/<DSH_PROFILE 或 desktop>
+// （用于解析宿主真实的 @deepseek-ai/schemastery）；pluginDir 默认本仓库根。
 const profile = process.argv[2]
   || process.env.DSH_PROFILE_DIR
-  || "C:/Users/胡培鑫/.dsh/profiles/desktop"
+  || path.join(os.homedir(), ".dsh", "profiles", process.env.DSH_PROFILE || "desktop")
 const pkgDir = process.argv[3] || path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
-const req = createRequire(path.join(profile, "package.json"))
-const z = req("@deepseek-ai/schemastery")
+let z
+try {
+  const req = createRequire(path.join(profile, "package.json"))
+  z = req("@deepseek-ai/schemastery")
+} catch (e) {
+  console.error("无法从 DSH profile 解析 @deepseek-ai/schemastery：" + profile)
+  console.error("请传入 profile 目录：node test/schema-smoke.mjs <profileDir>，或设置 DSH_PROFILE_DIR")
+  console.error((e && e.message) || e)
+  process.exit(1)
+}
 console.log("schemastery loaded, has nullable:", typeof z.number().nullable)
 
 // 直接从源码取 buildConfigSchema（模块顶层有 await import，不能直接 import index.js 而不带插件环境）
 const fs = await import("node:fs")
 const src = fs.readFileSync(path.join(pkgDir, "index.js"), "utf8")
 const start = src.indexOf("function buildConfigSchema()")
-const end = src.indexOf("\n// 兜底：内联 Standard Schema")
+const end = src.indexOf("\n// 仅用于“没有真 schemastery")
 if (start < 0 || end < 0) throw new Error("未找到 buildConfigSchema 片段")
 // 去掉模块级 import（本片段不依赖），只保留函数体
 const fnSrc = src.slice(start, end)

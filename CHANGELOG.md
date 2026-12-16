@@ -1,3 +1,31 @@
+## 4.0.3
+
+### 兼容性与安全
+- **DSH 0.3.0-rc.3 实测通过**：Host Config 投影（`status: schema`）、`settings.update` 回写、客户端 `shell.overlay / settings.section / main` 槽位均实机验证；`engines.dsh` 收紧为 `^0.3.0-rc.3`（只放行已验证的 0.3.x 系，不再放行 0.1.x/0.2.x、更早的 0.3 预发布版与未来 0.4+）。
+- **凭据不再明文写入插件配置**：设置页「保存 / 清空」改为经 `remote.credentials.set/unset` 写入本插件在 DSH 凭据库里的独立条目（`COMMON_TOKENPLAN_USAGE_*`，不会覆盖或删除用户给 DSH 其它功能配置的共享 Key）；清空后回退到共享凭据引用 / 环境变量。旧版 `cordis.patch.yml` 里的手动字段仍兼容读取，重新保存/清空时自动清除旧字段并触发宿主重读。
+- **schemastery 缺失不再静默变空壳**：无法解析 `@deepseek-ai/schemastery` 时 apply 显式报错并跳过激活；快照回写错误不再被全部吞掉（每个不同错误至少记录一次）。
+
+### 修复
+- **React Hooks 顺序缺陷**：`PaceChart` 的 `useLayoutEffect` 原本位于 `forecast === null` 提前 return 之后，账期越过 1% 阈值/切源时会因 Hooks 数量变化导致 React 崩溃；现已把所有 Hooks 移到条件 return 之前。
+- **go: null 口径统一**：线上模型表返回的 `go: null` 与内置快照统一归一为 `-1`，不再因 schema 默认值被当成 `0`（“免费”）而与快照路径（“无限制”）不一致。
+- **全部出站请求 `redirect: "error"`**：补齐 DeepSeek 余额、模型表与汇率请求。
+- **刷新队列重写**：`refreshSoon` 用单一串行 runner 处理在飞请求后的强制刷新待办，避免 narrow race 丢失 force 标志。
+- **明确缺失立即清空**：凭据服务明确回答“未配置”时立即清除旧 `lastGood` 状态（不再续显两个刷新周期）；仅“凭据服务未就绪”保留旧状态。
+- **手动刷新轮询可取消**：`requestRefresh` 返回 cancel，浮窗/设置页卸载或重新发起时清理定时器；导入配置对 `widgetOffsetX/Y` 做 ±100000 钳制。
+
+### 测试与文档
+- `test/schema-smoke.mjs` 不再写死某台机器的 profile 路径（`DSH_PROFILE_DIR` / `~/.dsh/profiles/desktop` / 参数指定，失败时给出可操作提示）；新增 `npm test` 汇总脚本（含 schema-smoke）。
+- 新增 `test/client-smoke.mjs`：零依赖加载浏览器 bundle 验证槽位注册 / `remote.credentials` 注入，并静态守卫 `PaceChart` 的 Hooks 顺序。
+- README 修正：凭据存储方式与迁移说明、真实测试范围、测试目录位置、`redirect: "error"` 覆盖范围、DSH 版本要求。
+
+### English
+- Verified on DSH 0.3.0-rc.3 (host Config projection, settings write-back, live client slots); `engines.dsh` tightened to `^0.3.0-rc.3`.
+- Settings Save/Clear now write this plugin's own `COMMON_TOKENPLAN_USAGE_*` entries in the DSH credential store via `remote.credentials.set/unset` instead of `cordis.patch.yml`, leaving shared DSH credentials untouched; Clear falls back to shared references/env. Legacy manual config fields are still read and are cleared on Save/Clear.
+- Missing schemastery now fails loudly and skips activation; snapshot write-back errors are logged once per distinct message.
+- Fixed `PaceChart` conditional Hooks ordering crash at the start of a billing period; unified `go: null` normalization to `-1`; added `redirect: "error"` to every outbound request; rewrote `refreshSoon` pending-force runner; explicit missing credentials clear state immediately; cancellable manual-refresh polling; clamped imported widget offsets.
+- Made `schema-smoke` profile-path portable and added `npm test`; README updates.
+- Added `test/client-smoke.mjs`: dependency-free bundle load checking slot registration / `remote.credentials` injection and a static guard for `PaceChart` Hooks order.
+
 ## 4.0.2
 
 ### 改进（基于真实账号实测）
