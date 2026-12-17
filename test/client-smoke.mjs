@@ -37,6 +37,18 @@ for (const token of [
   if (!code.includes(token)) throw new Error('悬停浮层定位守卫缺失: ' + token);
 }
 
+// --- 静态守卫：拖动松手后、宿主确认锚点前的重渲染必须沿用落点，不能退回旧配置导致闪动 ---
+for (const token of [
+  'var pendingAnchorRef = React.useRef(null);',
+  'function sameAnchors(a, b) {',
+  'var p = resolvePos(pending || live, findComposerCard(), node);',
+  'pendingAnchorRef.current = anchors;',
+  'pendingAnchorRef.current = null;',
+  'if (!err && nv) { setView(nv); viewRef.current = nv; }',
+]) {
+  if (!code.includes(token)) throw new Error('拖动防闪动守卫缺失: ' + token);
+}
+
 // --- 以假宿主执行浏览器 bundle ---
 let definition = null;
 const styleTags = [];

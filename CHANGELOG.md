@@ -1,3 +1,13 @@
+## 4.1.2
+
+### 修复：拖动悬浮球后移开鼠标时位置上下闪动
+- **根因**：拖动松手后 `dragRef` 立即清空，而新锚点通过 `updateNs` 异步写回；在宿主响应前，鼠标移开触发悬停浮层收起/重渲染，`useLayoutEffect` 已不受拖动保护，于是按**旧配置**重算位置把浮球写回拖动前的位置，待响应到达后再跳到新位置，表现为上下闪一下。
+- **修复**：松手计算出的新锚点先写入 `pendingAnchorRef`，并在 `useLayoutEffect` 中优先用它定位；期间任何重渲染（关闭悬停浮层、定时 tick、数据更新）都保持落点不跳。宿主 `settings.update` 响应到达后以返回的新配置为准并清除待确认锚点；若保存失败则清除并恢复原配置位置。新增 `sameAnchors()` 比较宿主值是否已追上落点。
+- `client-smoke` 增加拖动防闪动静态守卫；版本与插件 UA 升至 4.1.2。
+
+### English
+- Fixed the pill flashing/jumping vertically when the pointer leaves after a drag: the drag flag was cleared before the async anchor save returned, so a re-render from closing the hover popover re-applied the old anchors and then jumped to the new ones. A `pendingAnchorRef` now keeps the drop position during any in-flight re-render until the Host response confirms the new anchors (or restores the old position on failure). Added a static guard in `client-smoke` and bumped to 4.1.2.
+
 ## 4.1.1
 
 ### 修复：悬停浮层在窗口底部被裁切

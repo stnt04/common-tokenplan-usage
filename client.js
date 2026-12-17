@@ -850,6 +850,12 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
     var r1 = function (v) { return Math.round(v * 10) / 10; };
     return { widgetAnchorX: bx.a, widgetOffsetX: r1(bx.o), widgetAnchorY: by.a, widgetOffsetY: r1(by.o) };
   }
+  // 比较两组锚点是否一致（松手后的「待确认锚点」与宿主回写值）。
+  function sameAnchors(a, b) {
+    return !!a && !!b
+      && a.widgetAnchorX === b.widgetAnchorX && a.widgetAnchorY === b.widgetAnchorY
+      && a.widgetOffsetX === b.widgetOffsetX && a.widgetOffsetY === b.widgetOffsetY;
+  }
   function resolvePos(cfg, cardRect, node) {
     var vw = window.innerWidth || 0;
     var vh = window.innerHeight || 0;
@@ -1985,6 +1991,9 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
     var refreshCancelRef = React.useRef(null);
     var cardElRef = React.useRef(null);
     var tipElRef = React.useRef(null);
+    // 拖动松手后、宿主确认新锚点前的「待确认锚点」：这期间任何重渲染（如移开鼠标关闭悬停浮层）
+    // 都必须继续用松手落点定位，不能退回旧 cfg 导致浮球先跳回原位再跳回来（上下闪动）。
+    var pendingAnchorRef = React.useRef(null);
     var cfgRef = React.useRef(DEFAULT_ANCHORS);
     // 刷新反馈：跟踪宿主写入的 lastUpdated（出结果）/ refreshRequest（手动触发）/ refreshTick（开始拉取）
     var seenUpdatedRef = React.useRef(null);
@@ -2103,7 +2112,14 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       var node = rootRef.current;
       if (!node) return;
       if (dragRef.current) return; // 拖动中由 pointermove 直接控制，勿覆盖
-      var p = resolvePos(cfgRef.current, findComposerCard(), node);
+      var live = cfgRef.current;
+      var pending = pendingAnchorRef.current;
+      if (pending && sameAnchors(live, pending)) {
+        // 宿主配置已经追上松手落点（例如 settings 事件先于 update 响应到达）：待确认项完成，以配置为准。
+        pendingAnchorRef.current = null;
+        pending = null;
+      }
+      var p = resolvePos(pending || live, findComposerCard(), node);
       node.style.left = p.x + 'px';
       node.style.top = p.y + 'px';
       node.style.right = 'auto';
@@ -2312,7 +2328,12 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
             window.innerWidth || 0,
             window.innerHeight || 0
           );
+          // 落点立即作为「待确认锚点」生效：updateNs 往返期间若因鼠标移开触发重渲染，
+          // 布局效果仍按落点定位，避免先回到旧位置再跳回新位置造成闪动。
+          pendingAnchorRef.current = anchors;
           updateNs(remote, viewRef.current, anchors, function (err, nv) {
+            // 响应到达后以宿主返回的配置为准（成功时它已含新锚点；失败时退回旧配置并恢复原位）。
+            pendingAnchorRef.current = null;
             if (!err && nv) { setView(nv); viewRef.current = nv; }
             bump();
           });

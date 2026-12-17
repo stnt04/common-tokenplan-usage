@@ -381,15 +381,15 @@ await ok("client.js：设置页提供一键获取/取消按钮与进度文案，
   ]) assert.ok(src.includes(token), "client.js 缺少: " + token)
 })
 
-await ok("package.json：版本 4.1.1、新模块在 files/exports 可分发；UA 版本同步", () => {
+await ok("package.json：版本 4.1.2、新模块在 files/exports 可分发；UA 版本同步", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(repo, "package.json"), "utf8"))
-  assert.equal(pkg.version, "4.1.1")
+  assert.equal(pkg.version, "4.1.2")
   assert.ok(pkg.files.includes("aliyun-cookie-capture.js"))
   assert.equal(pkg.files.filter((f) => f === "aliyun-cookie-capture.js").length, 1)
   const go = fs.readFileSync(path.join(repo, "go-fetch.js"), "utf8")
-  assert.ok(go.includes("common-tokenplan-usage/4.1.1"))
+  assert.ok(go.includes("common-tokenplan-usage/4.1.2"))
   const cc = fs.readFileSync(path.join(repo, "cc-fetch.js"), "utf8")
-  assert.ok(cc.includes("common-tokenplan-usage/4.1.1"))
+  assert.ok(cc.includes("common-tokenplan-usage/4.1.2"))
 })
 
 console.log("cookie-capture: " + passed + " passed")

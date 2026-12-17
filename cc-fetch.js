@@ -224,7 +224,7 @@ async function getJson(base, path, key, userAgent, timeoutMs) {
  */
 export async function fetchCommandCode(key, opts) {
   const base = (opts && opts.base) || CC_BASE
-  const ua = (opts && opts.userAgent) || "common-tokenplan-usage/4.1.1"
+  const ua = (opts && opts.userAgent) || "common-tokenplan-usage/4.1.2"
   const timeoutMs = (opts && opts.timeoutMs) || 20000
 
   // 1. whoami：尽力而为；401/403 在这里就抛（密钥无效无需再打其余端点）
