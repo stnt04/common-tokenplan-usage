@@ -120,7 +120,7 @@ GET https://open.er-api.com/v6/latest/USD  等          # 汇率（免密钥）
 
 **读取顺序**：旧版手动字段（`apiKey` / `deepseekApiKey` / `commandcodeApiKey` / `aliyunCookie` / `aliyunSecToken`，仅用于兼容旧配置）→ 上表的本插件独立凭据 → 共享 DSH 凭据引用（库本身含环境变量回落）→ 进程环境变量。旧版保存在 `cordis.patch.yml` 的手动值仍优先；在设置页对同一项重新点「保存」或「清空」，会写入/移除本插件独立凭据并清空旧配置字段（完成迁移，明文随之从配置中移除），之后回退到共享凭据或环境变量——「清空」不会删掉你在 DSH 其它地方设置的共享 Key。
 
-**千问 Cookie 获取步骤（4.1.0 起支持一键获取）**：设置页「通用设置」的千问 Cookie 一行点「**一键获取 Cookie**」。宿主会启动一个受控的本机浏览器（自动查找已安装的 Chrome / Edge / Chromium / Brave），用**独立临时配置目录**打开 `platform.qianwenai.com/home/analytics/token-plan/individual`。在该窗口完成登录（扫码或账号密码）后，插件自动读取浏览器发往控制台的整行 Cookie（含 HttpOnly）、用现有 `fetchAliyun` 请求链真实验证、写入 `COMMON_TOKENPLAN_USAGE_QIANWENAI_COOKIE`、刷新用量，然后关闭浏览器并删除临时配置目录。取消、手动关窗或 10 分钟内未登录成功都会干净收尾，不影响手动粘贴。
+**千问 Cookie 获取步骤（1.1.0 起支持一键获取）**：设置页「通用设置」的千问 Cookie 一行点「**一键获取 Cookie**」。宿主会启动一个受控的本机浏览器（自动查找已安装的 Chrome / Edge / Chromium / Brave），用**独立临时配置目录**打开 `platform.qianwenai.com/home/analytics/token-plan/individual`。在该窗口完成登录（扫码或账号密码）后，插件自动读取浏览器发往控制台的整行 Cookie（含 HttpOnly）、用现有 `fetchAliyun` 请求链真实验证、写入 `COMMON_TOKENPLAN_USAGE_QIANWENAI_COOKIE`、刷新用量，然后关闭浏览器并删除临时配置目录。取消、手动关窗或 10 分钟内未登录成功都会干净收尾，不影响手动粘贴。
 
 - **登录本身无法省掉**：首次使用以及控制台会话过期后（一般几周）都需要在该窗口里手动扫码 / 输密码完成一次登录。
 - **适用范围**：DSH Host 与本机浏览器在同一台机器上（Windows / macOS / Linux 的 DSH Desktop）；远程或纯 Web 的 Host 没有本地浏览器可开，请继续手动复制。自动查找失败时可设置环境变量 `COMMON_TOKENPLAN_USAGE_BROWSER` 为浏览器可执行文件的绝对路径。
@@ -155,7 +155,7 @@ GET https://open.er-api.com/v6/latest/USD  等          # 汇率（免密钥）
 - **非官方、逆向契约**：Command Code 与千问网关都没有公开冻结的 API 文档，字段与边界来自开源社区实测实现（见下）；上游改版时对应源会在界面**点名报错**，其余源不受影响。
 - **折算值标注**：CC 月度总额（planId 映射）与千问剩余 Credits（档位额度×比例）都是折算口径，界面小字已注明；百分比本身是官方直给。
 - **实测范围**：解析与降级路径有离线单测 + 本地 mock 联调；千问链路在 4.0.2 已有 CHANGELOG 记录的真账号实测（2026-12-09）。Command Code 仍未见真账号全链路实测记录——首次使用时请以设置页报错提示为准反馈问题。
-- **一键获取 Cookie 的边界**：需要本机装有可开启远程调试的 Chromium 系浏览器（企业策略可能禁用）；登录、企业 SSO、验证码仍需在打开的窗口中手动完成，无法无人值守；真实浏览器启动 + CDP 读取 Cookie + 取消/清理已在本地冒烟验证，但 **4.1.0 发布时尚未记录真实账号完整「登录 → 校验通过 → 保存 → 刷新」的真机实测**，如遇登录页改版请以设置页报错为准反馈问题。
+- **一键获取 Cookie 的边界**：需要本机装有可开启远程调试的 Chromium 系浏览器（企业策略可能禁用）；登录、企业 SSO、验证码仍需在打开的窗口中手动完成，无法无人值守；真实浏览器启动 + CDP 读取 Cookie + 取消/清理已在本地冒烟验证，但 **1.1.0 发布时尚未记录真实账号完整「登录 → 校验通过 → 保存 → 刷新」的真机实测**，如遇登录页改版请以设置页报错为准反馈问题。
 - 远程 / headless Host 或不支持的环境继续使用手动粘贴，功能完全保留。
 - 使用风险自负；MIT 许可「原样」提供。
 
