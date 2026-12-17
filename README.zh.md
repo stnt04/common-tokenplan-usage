@@ -120,9 +120,13 @@ GET https://open.er-api.com/v6/latest/USD  等          # 汇率（免密钥）
 
 **读取顺序**：旧版手动字段（`apiKey` / `deepseekApiKey` / `commandcodeApiKey` / `aliyunCookie` / `aliyunSecToken`，仅用于兼容旧配置）→ 上表的本插件独立凭据 → 共享 DSH 凭据引用（库本身含环境变量回落）→ 进程环境变量。旧版保存在 `cordis.patch.yml` 的手动值仍优先；在设置页对同一项重新点「保存」或「清空」，会写入/移除本插件独立凭据并清空旧配置字段（完成迁移，明文随之从配置中移除），之后回退到共享凭据或环境变量——「清空」不会删掉你在 DSH 其它地方设置的共享 Key。
 
-**千问 Cookie 获取步骤**：浏览器登录 `platform.qianwenai.com` 的 Token Plan 用量页 → F12 Network → 刷新 → 点任一同域请求 → Request Headers → 复制**整行 Cookie** 粘贴到设置页。一般能用几周；报「会话已过期」时重新登录并重抄。
+**千问 Cookie 获取步骤（4.1.0 起支持一键获取）**：设置页「通用设置」的千问 Cookie 一行点「**一键获取 Cookie**」。宿主会启动一个受控的本机浏览器（自动查找已安装的 Chrome / Edge / Chromium / Brave），用**独立临时配置目录**打开 `platform.qianwenai.com/home/analytics/token-plan/individual`。在该窗口完成登录（扫码或账号密码）后，插件自动读取浏览器发往控制台的整行 Cookie（含 HttpOnly）、用现有 `fetchAliyun` 请求链真实验证、写入 `COMMON_TOKENPLAN_USAGE_QIANWENAI_COOKIE`、刷新用量，然后关闭浏览器并删除临时配置目录。取消、手动关窗或 10 分钟内未登录成功都会干净收尾，不影响手动粘贴。
 
-**安全**：新保存的 Key / Cookie 写入 DSH 凭据库（界面只显示掩码；Cookie 掩码只有「已配置 + 长度」），不再进入插件配置；旧版本已存在的配置明文字段保持兼容，重新保存/清空后清除。全部出站请求（OCG / DeepSeek 余额 / CC / 千问 / 模型表 / 汇率）都使用 `redirect: "error"`；错误文本不含 Cookie 原文；导出配置永远不含任何凭据。
+- **登录本身无法省掉**：首次使用以及控制台会话过期后（一般几周）都需要在该窗口里手动扫码 / 输密码完成一次登录。
+- **适用范围**：DSH Host 与本机浏览器在同一台机器上（Windows / macOS / Linux 的 DSH Desktop）；远程或纯 Web 的 Host 没有本地浏览器可开，请继续手动复制。自动查找失败时可设置环境变量 `COMMON_TOKENPLAN_USAGE_BROWSER` 为浏览器可执行文件的绝对路径。
+- **手动兜底（始终可用）**：浏览器登录 `platform.qianwenai.com` 的 Token Plan 用量页 → F12 Network → 刷新 → 点任一同域请求 → Request Headers → 复制**整行 Cookie** 粘贴到设置页。一般能用几周；报「会话已过期」时重新登录并重抄。
+
+**安全**：新保存的 Key / Cookie 写入 DSH 凭据库（界面只显示掩码；Cookie 掩码只有「已配置 + 长度」），不再进入插件配置；旧版本已存在的配置明文字段保持兼容，重新保存/清空后清除。一键获取不读取日常浏览器的配置或 Cookie 数据库：只连自己启动的受控浏览器的 `127.0.0.1` 临时调试端口，读到的 Cookie 不写日志，只走现有固定主机 `fetchAliyun` 链校验并写入插件独立凭据条目，结束后删除临时配置目录。全部出站请求（OCG / DeepSeek 余额 / CC / 千问 / 模型表 / 汇率）都使用 `redirect: "error"`；错误文本不含 Cookie 原文；导出配置永远不含任何凭据。
 
 ## 新增配置项
 
@@ -133,6 +137,8 @@ GET https://open.er-api.com/v6/latest/USD  等          # 汇率（免密钥）
 | `aliyunCookie` / `aliyunSecToken` | 旧版千问整行 Cookie / 可选 sec_token 字段（仅兼容旧配置；新保存走 DSH 凭据库） |
 | `ccKeyStatus` / `ccKeyHint` / `ccError` / `ccUsage` / `ccPlan` / `ccCredits` / `ccUserName` / `ccLimited` / `ccExceededWindow` | CC 派生快照（宿主写入，客户端只读） |
 | `aliKeyStatus` / `aliKeyHint` / `aliError` / `aliUsage` / `aliPlan` / `aliQuota` | 千问派生快照（同上） |
+| `aliCaptureRequest` / `aliCaptureCancel` | 客户端递增的请求号 / 取消号，用于启动或中止一次一键获取 |
+| `aliCaptureState` / `aliCaptureMessage` | 宿主回写的获取进度（`idle/starting/waiting/validating/saving/success/failed/cancelled`）与不含 Cookie 的提示文本 |
 
 浮窗左侧「额度剩余」跟随激活源：OCG = 模型配额折算（美元）；CC = 本月剩余 Credits；千问 = 本月剩余 Credits 折算（分母未取到时回退显示官方百分比）。
 
@@ -149,6 +155,8 @@ GET https://open.er-api.com/v6/latest/USD  等          # 汇率（免密钥）
 - **非官方、逆向契约**：Command Code 与千问网关都没有公开冻结的 API 文档，字段与边界来自开源社区实测实现（见下）；上游改版时对应源会在界面**点名报错**，其余源不受影响。
 - **折算值标注**：CC 月度总额（planId 映射）与千问剩余 Credits（档位额度×比例）都是折算口径，界面小字已注明；百分比本身是官方直给。
 - **实测范围**：解析与降级路径有离线单测 + 本地 mock 联调；千问链路在 4.0.2 已有 CHANGELOG 记录的真账号实测（2026-12-09）。Command Code 仍未见真账号全链路实测记录——首次使用时请以设置页报错提示为准反馈问题。
+- **一键获取 Cookie 的边界**：需要本机装有可开启远程调试的 Chromium 系浏览器（企业策略可能禁用）；登录、企业 SSO、验证码仍需在打开的窗口中手动完成，无法无人值守；真实浏览器启动 + CDP 读取 Cookie + 取消/清理已在本地冒烟验证，但 **4.1.0 发布时尚未记录真实账号完整「登录 → 校验通过 → 保存 → 刷新」的真机实测**，如遇登录页改版请以设置页报错为准反馈问题。
+- 远程 / headless Host 或不支持的环境继续使用手动粘贴，功能完全保留。
 - 使用风险自负；MIT 许可「原样」提供。
 
 ## 测试（零出网）
@@ -156,12 +164,13 @@ GET https://open.er-api.com/v6/latest/USD  等          # 汇率（免密钥）
 ```
 node test/unit.test.mjs     # 25 项：解析/折算/信封/降级纯函数断言
 node test/mock.test.mjs     # 11 项：本地 HTTP mock 全链路联调（含 sec_token 链、cookie 滚动、节流）
+node test/cookie-capture.test.mjs # 19 项：Cookie 选择规则/浏览器发现/CDP 客户端/捕获引擎/宿主接线
 node test/i18n-check.mjs    # 文案键 zh/en 覆盖对称校验
 node test/client-smoke.mjs  # 零依赖浏览器 bundle 离线 smoke（槽位注册 / remote.credentials / PaceChart Hooks 顺序）
 node test/schema-smoke.mjs  # 用宿主真实 schemastery 构造 Config（默认取 DSH_PROFILE_DIR，或传 profile 目录）
 ```
 
-（`test/` 在本仓库根目录下，不随插件包安装。也可直接运行 `npm test`；其中 schema-smoke 需要能解析宿主的 `@deepseek-ai/schemastery`：设置 `DSH_PROFILE_DIR` 或传入 profile 目录。）
+（`test/` 在本仓库根目录下，不随插件包安装。也可直接运行 `npm test` 运行全部六项；其中 schema-smoke 需要能解析宿主的 `@deepseek-ai/schemastery`：设置 `DSH_PROFILE_DIR` 或传入 profile 目录。）
 
 ## 参考实现（契约出处）
 

@@ -1,3 +1,26 @@
+## 4.1.0
+
+### 新功能：千问 Cookie 一键获取
+- **设置页「一键获取 Cookie」**（通用设置 → 千问平台 Cookie 行）：点击后宿主启动本机受控浏览器（Chrome / Edge / Chromium / Brave，支持 `COMMON_TOKENPLAN_USAGE_BROWSER` 覆盖）并以独立临时 profile 打开 `platform.qianwenai.com` 的 Token Plan 页面；用户在窗口内完成登录（扫码/密码/验证码）后，插件自动抓取整行 Cookie、用现有 `fetchAliyun` 校验、保存到 `COMMON_TOKENPLAN_USAGE_QIANWENAI_COOKIE` 并触发用量刷新，随后关闭浏览器并删除临时目录。
+- **实现方式（零新依赖）**：新增 `aliyun-cookie-capture.js`，用 Node 自带 `child_process` 启动浏览器（`--remote-debugging-port=0 --user-data-dir=<临时目录>`），从 `DevToolsActivePort` 取得临时端口，用 Node 自带 `WebSocket` 直连浏览器级 CDP，轮询 `Storage.getCookies`，按 RFC 6265 的域/路径/HTTPS/过期/分区规则组出浏览器会发往控制台 URL 的整行 Cookie（包含 `document.cookie` 读不到的 HttpOnly 票据）。
+- **状态与取消**：设置页显示启动中 / 等待登录 / 验证中 / 保存中 / 成功 / 失败 / 已取消，可点「取消获取」；总等待 10 分钟超时；用户手动关窗会立即报错退出。宿主启动时会把上次中断残留的进行中状态复位为 `idle`。
+- **登录不可自动化**：首次使用与约几周后会话过期时仍需在受控窗口中手动登录一次；远程/无本地浏览器的 Host 继续回退手动粘贴，原手动输入 + 保存/清空流程完全保留。
+- **安全边界**：不读取日常浏览器的配置或 Cookie 数据库；只连本次启动的浏览器在 `127.0.0.1` 的临时调试端口；Cookie 不写日志、不进入配置、只经既有固定主机 `fetchAliyun` 验证并写入插件独立凭据；旧版明文 `aliyunCookie` 字段在成功保存后清除，保证新凭据生效。
+
+### 配置项新增（volatile）
+- `aliCaptureRequest` / `aliCaptureCancel`：客户端递增的请求号 / 取消号。
+- `aliCaptureState` / `aliCaptureMessage`：宿主回写的获取状态与不含 Cookie 的提示文本。
+
+### 测试与文档
+- 新增 `test/cookie-capture.test.mjs`（19 项）：Cookie 选择规则、浏览器候选发现、CDP 客户端请求/错误/断开、捕获引擎成功/取消/超时/关窗/无浏览器/启动失败、校验失败不泄露 Cookie、临时目录清理，以及宿主接线/客户端文案/包清单静态守卫；`schema-smoke` 覆盖四个新 volatile 字段；`npm test` 纳入新测试。
+- README（zh/en）补充一键获取使用步骤、适用范围、手动兜底与安全说明；版本号与插件 UA 升至 4.1.0。
+- 本地已做真实浏览器冒烟：检测到 Chrome / Edge，实际启动受控 Chrome、连接 CDP、轮询 `Storage.getCookies`、触发校验与取消，确认浏览器关闭且临时 profile 清理。**尚未记录真实账号完整登录 → 校验通过 → 保存 → 刷新的端到端实测**。
+
+### English
+- Added **Get Cookie in one click** for Qwen Token Plan: the Host launches a controlled local Chrome/Edge/Chromium/Brave with an isolated temporary profile, opens the console page, reads the browser-sent Cookie header (including HttpOnly cookies) through a browser-level CDP `Storage.getCookies` loop, validates it with the existing `fetchAliyun` chain, saves it to `COMMON_TOKENPLAN_USAGE_QIANWENAI_COOKIE`, refreshes usage, closes the browser and deletes the temporary profile. A manual sign-in in the opened window is still required on first use and after session expiry; manual paste remains as fallback.
+- Added `aliyun-cookie-capture.js` (zero new dependencies) and volatile fields `aliCaptureRequest/aliCaptureCancel/aliCaptureState/aliCaptureMessage`; settings UI shows progress with a cancel action, handles timeout/window-close/dispose cleanup, and never logs or stores the Cookie in plugin config.
+- Added `test/cookie-capture.test.mjs` (19 assertions) and extended schema smoke checks; READMEs updated. Real-browser launch/CDP/cancel/cleanup smoke-tested locally; a full live sign-in end-to-end run is not yet recorded.
+
 ## 4.0.3
 
 ### 兼容性与安全

@@ -95,9 +95,13 @@ GET https://open.er-api.com/v6/latest/USD  etc.        # FX (keyless)
 
 **Resolution order**: legacy manual fields (`apiKey` / `deepseekApiKey` / `commandcodeApiKey` / `aliyunCookie` / `aliyunSecToken`, kept only for old configs) → the plugin-private references above → shared DSH credential references (which themselves fall back to environment) → process environment. Manual values saved by 4.0.2 and earlier in `cordis.patch.yml` still win; clicking **Save** or **Clear** on that row writes/removes the plugin-private reference and clears the legacy field, completing the migration and removing the plaintext value from the config. Clear never deletes a shared DSH key — it only removes the plugin's override, then falls back to shared credentials/env.
 
-**Getting the Qwen Cookie**: sign in to the Token Plan page on `platform.qianwenai.com` → F12 Network → refresh → any same-origin request → Request Headers → copy the **entire Cookie line** and paste it into the settings page. It usually lasts a few weeks; when the pill reports an expired session, re-login and re-copy.
+**Getting the Qwen Cookie (one click, 4.1.0+)**: in the General tab of the settings page, click **Get Cookie in one click** next to the Qwen console Cookie field. The Host launches a controlled local browser (Chrome / Edge / Chromium / Brave, whichever is installed) with an **isolated temporary profile** and opens `platform.qianwenai.com/home/analytics/token-plan/individual`. Sign in (QR code or password) in that window; the plugin then reads the whole Cookie line the browser would send to the console (including HttpOnly cookies), verifies it with the existing `fetchAliyun` request chain, writes it to `COMMON_TOKENPLAN_USAGE_QIANWENAI_COOKIE`, refreshes usage, closes the browser and deletes the temporary profile. Cancelling, closing the window or 10 minutes without a successful sign-in fails cleanly and keeps the manual path available.
 
-**Security**: newly saved keys/cookies go to the DSH credential store (the UI shows masks only — the Cookie mask never reveals its value, just "configured + length") and no longer enter plugin config; legacy plaintext config fields remain readable for compatibility and are removed on the next Save/Clear. Every outbound request (OCG, DeepSeek balance, CC, Qwen, model table, FX) uses `redirect: "error"`; error texts contain no cookie material; exported settings never include credentials.
+- **Sign-in cannot be skipped**: the first use and every re-login after the console session expires (usually weeks) need a human to scan the QR code / enter the password in the opened window.
+- **Scope**: works when the DSH Host runs on the same machine as the local browser (DSH Desktop on Windows/macOS/Linux). A remote/headless Web Host has no local browser to open — use the manual copy below. If browser auto-discovery fails, set `COMMON_TOKENPLAN_USAGE_BROWSER` to the absolute executable path.
+- **Manual fallback**: sign in to the Token Plan page on `platform.qianwenai.com` → F12 Network → refresh → any same-origin request → Request Headers → copy the **entire Cookie line** and paste it into the settings page. It usually lasts a few weeks; when the pill reports an expired session, re-login and re-copy.
+
+**Security**: newly saved keys/cookies go to the DSH credential store (the UI shows masks only — the Cookie mask never reveals its value, just "configured + length") and no longer enter plugin config; legacy plaintext config fields remain readable for compatibility and are removed on the next Save/Clear. The one-click capture never reads the user's everyday browser profile or Cookie database: it only talks to the controlled browser it launched itself over an ephemeral `127.0.0.1` DevTools port, never logs the Cookie, sends it only through the existing fixed-host `fetchAliyun` chain, and removes the temporary profile afterwards. Every outbound request (OCG, DeepSeek balance, CC, Qwen, model table, FX) uses `redirect: "error"`; error texts contain no cookie material; exported settings never include credentials.
 
 ## New config fields
 
@@ -107,6 +111,8 @@ GET https://open.er-api.com/v6/latest/USD  etc.        # FX (keyless)
 | `commandcodeApiKey`, `aliyunCookie`, `aliyunSecToken` | legacy manual credential fields (old configs only; new saves go to the DSH credential store) |
 | `ccKeyStatus/ccKeyHint/ccError/ccUsage/ccPlan/ccCredits/ccUserName/ccLimited/ccExceededWindow` | Command Code derived snapshot (host-written, client-read) |
 | `aliKeyStatus/aliKeyHint/aliError/aliUsage/aliPlan/aliQuota` | Qwen derived snapshot (same) |
+| `aliCaptureRequest` / `aliCaptureCancel` | client-incremented request / cancel counters that start or abort one-click Cookie capture |
+| `aliCaptureState` / `aliCaptureMessage` | host-written capture progress (`idle/starting/waiting/validating/saving/success/failed/cancelled`) and a Cookie-free message for the settings page |
 
 The pill's left "quota left" follows the active source: OCG = model quota conversion (USD); Command Code = monthly credits left (official); Qwen = monthly credits-left conversion (falls back to the official percentage when the denominator is unavailable).
 
@@ -115,6 +121,8 @@ The pill's left "quota left" follows the active source: OCG = model quota conver
 - **Unofficial reverse-engineered contracts** for Command Code and the Qwen gateway — field names and edges come from the open-source implementations below; upstream changes surface as named errors without affecting other sources.
 - CC monthly total and Qwen credits-left are **derived** values (labelled in the UI); the percentages themselves are official.
 - Parsing and degradation paths are covered by offline unit tests and local mock integration tests. The Qwen chain has a real-account test record in CHANGELOG 4.0.2 (2026-12-09); **Command Code has no recorded live end-to-end run**. Report issues via the settings-page error texts.
+- **One-click Qwen Cookie capture** requires a local Chromium-based browser with remote debugging available; enterprise policies may block it. It cannot automate the sign-in itself, and corporate SSO / CAPTCHA flows are completed manually in the opened window. A real-browser launch + CDP Cookie polling + clean cancel/cleanup was smoke-tested locally; **a full live sign-in → validated Cookie → refreshed usage run on a real account has not been recorded in this release** — verify in the settings page and report the error text if upstream login changes.
+- Manual paste of the Qwen Cookie remains fully supported and is the fallback on remote/unsupported hosts.
 - Provided as-is under MIT.
 
 ## Tests (offline, no network)
@@ -122,12 +130,13 @@ The pill's left "quota left" follows the active source: OCG = model quota conver
 ```
 node test/unit.test.mjs     # 25 assertions: parsers / conversions / envelopes / degradation
 node test/mock.test.mjs     # 11 assertions: full fetch chains against a local HTTP mock
+node test/cookie-capture.test.mjs # 19 assertions: Cookie selection rules, browser discovery, CDP client, capture engine, host wiring
 node test/i18n-check.mjs    # zh/en dictionary coverage & symmetry
 node test/client-smoke.mjs  # dependency-free browser-bundle smoke (slot registration / remote.credentials / PaceChart Hooks order)
 node test/schema-smoke.mjs  # builds Config with the host's real schemastery (DSH_PROFILE_DIR or a profile dir argument)
 ```
 
-(The `test/` directory lives in the repository root and is not part of the installed bundle. `npm test` runs all five; `schema-smoke` needs `@deepseek-ai/schemastery` resolvable from `DSH_PROFILE_DIR` or the profile directory passed as an argument.)
+(The `test/` directory lives in the repository root and is not part of the installed bundle. `npm test` runs all six; `schema-smoke` needs `@deepseek-ai/schemastery` resolvable from `DSH_PROFILE_DIR` or the profile directory passed as an argument.)
 
 ## Reference implementations (contract provenance)
 

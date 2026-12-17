@@ -51,6 +51,7 @@ const expectVolatile = [
   "keyStatus", "usageError", "balance", "goModels", "fxUsdCny",
   "ccKeyStatus", "ccError", "ccUsage", "ccPlan", "ccCredits", "ccUserName",
   "aliKeyStatus", "aliError", "aliUsage", "aliPlan", "aliQuota",
+  "aliCaptureRequest", "aliCaptureCancel", "aliCaptureState", "aliCaptureMessage",
 ]
 const missing = expectVolatile.filter((k) => !keys.includes(k))
 if (missing.length) { console.error("✗ 缺字段:", missing.join(", ")); process.exitCode = 1 }

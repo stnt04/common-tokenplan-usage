@@ -42,6 +42,7 @@ const z = zReal || makeSchemaShim();
 import { GO_DATA_SNAPSHOT, fetchGoModelsLive, fetchFxLive, USER_AGENT as GO_USER_AGENT } from "./go-fetch.js"
 import { fetchCommandCode } from "./cc-fetch.js"
 import { fetchAliyun } from "./aliyun-fetch.js"
+import { captureQwenCookie } from "./aliyun-cookie-capture.js"
 
 export const name = "common-tokenplan-usage"
 export const inject = ["settings", "timer"]
@@ -206,6 +207,14 @@ return z.object({
   // 「更新中」信号：宿主每轮真正开始拉取前自增。宿主是拉取完成后才写 lastUpdated 的，
   // 客户端看不到自动刷新的更新中阶段；靠这个字段，自动刷新也能亮起与手动点击同一套边框流光。
   refreshTick: z.number().default(0).volatile(),
+  // ── 千问 Cookie 一键获取（4.1.0）──
+  // 客户端递增 aliCaptureRequest 触发宿主打开受控浏览器（独立临时配置，不碰日常浏览器）并自动抓取
+  // 千问控制台整行 Cookie；递增 aliCaptureCancel 取消。aliCaptureState / aliCaptureMessage 由宿主
+  // 回写供设置页展示状态，绝不包含 Cookie 值。
+  aliCaptureRequest: z.number().default(0).volatile(),
+  aliCaptureCancel: z.number().default(0).volatile(),
+  aliCaptureState: z.string().default("idle").volatile(),
+  aliCaptureMessage: z.string().default("").volatile(),
   // ── 以下为宿主写入的派生快照（客户端经 remote.settings.describe() 读取）──
   // keyStatus 的默认值必须是「尚未探测」而不是「未配置」：客户端把 missing 当警告态，
   // 拿它做默认值会让浮窗在拿到真实快照之前就先画成错误色。
@@ -566,6 +575,10 @@ function applyImpl(ctx, config) {
       refreshMinutes: Number(vget(config.refreshMinutes, 5)),
       refreshRequest: Number(vget(config.refreshRequest, 0)) || 0,
       refreshTick: Number(vget(config.refreshTick, 0)) || 0,
+      aliCaptureRequest: Number(vget(config.aliCaptureRequest, 0)) || 0,
+      aliCaptureCancel: Number(vget(config.aliCaptureCancel, 0)) || 0,
+      aliCaptureState: String(vget(config.aliCaptureState, "idle") || "idle"),
+      aliCaptureMessage: String(vget(config.aliCaptureMessage, "") || ""),
     }
   }
 
@@ -986,6 +999,101 @@ function applyImpl(ctx, config) {
     return pendingRun
   }
 
+  // ── 千问 Cookie 一键获取：受控浏览器 + CDP 抓取 → 现有 fetchAliyun 校验 → 写入 DSH 凭据库 ──
+  // 点击只负责启动；真正的登录（扫码/密码/验证码）始终由用户在浏览器窗口里完成，本插件不代办登录。
+  let captureController = null
+  let captureRun = null
+
+  async function writeCaptureState(state, message) {
+    await writeBack({ aliCaptureState: state, aliCaptureMessage: String(message || "") })
+  }
+
+  function cancelAliCapture() {
+    if (captureController) {
+      try { captureController.abort() } catch (e) { /* ignore */ }
+    }
+  }
+
+  async function resetStaleCaptureState() {
+    const cur = readCfg()
+    // 重启 / 热重载后上一次的进度（包括 success / failed）已不代表本次运行，统一复位为 idle。
+    if (cur.aliCaptureState !== "idle") {
+      await writeBack({ aliCaptureState: "idle", aliCaptureMessage: "" })
+    }
+  }
+
+  async function runAliCapture() {
+    const controller = new AbortController()
+    captureController = controller
+    try {
+      const credentials = ctx.get("credentials")
+      if (!credentials || typeof credentials.set !== "function") {
+        await writeCaptureState("failed", "当前宿主未提供凭据写入接口，无法保存 Cookie（需要 DSH 0.3.x 的凭据服务）")
+        return
+      }
+      await writeCaptureState("starting", "正在启动受控浏览器并打开千问控制台…")
+      const cfg = readCfg()
+      // sec_token 旧版手动兜底与手动刷新路径保持一致；正常由 fetchAliyun 自动从 info.json 获取。
+      let secToken = ""
+      try {
+        const st = await resolveKey(cfg.aliyunSecToken, ALI_TOKEN_CREDENTIALS)
+        secToken = st.key || ""
+      } catch (e) { /* 取不到就用自动获取 */ }
+      const result = await captureQwenCookie({
+        signal: controller.signal,
+        validate: function (cookie) { return fetchAliyun(cookie, { secToken: secToken, timeoutMs: REQUEST_TIMEOUT_MS }) },
+        onState: function (state, message) {
+          // 其余状态（saving/success/failed/cancelled）由宿主在保存阶段写入。
+          if (state === "starting" || state === "waiting" || state === "validating") return writeCaptureState(state, message)
+          return undefined
+        },
+      })
+      if (controller.signal.aborted) {
+        await writeCaptureState("cancelled", "已取消获取 Cookie")
+        return
+      }
+      await writeCaptureState("saving", "Cookie 验证通过，正在保存到 DSH 凭据库…")
+      try {
+        await credentials.set(PLUGIN_CRED_PREFIX + "QIANWENAI_COOKIE", result.cookie)
+      } catch (e) {
+        await writeCaptureState("failed", "Cookie 已验证，但写入 DSH 凭据库失败：" + describeError(e))
+        return
+      }
+      await writeCaptureState("success", "Cookie 已获取并保存到 DSH 凭据库，正在刷新用量")
+      // 旧版明文手动字段优先于凭据库：必须清掉，新 Cookie 才会生效；同时递增 refreshRequest 立即刷新。
+      let legacyCleared = true
+      let clearError = ""
+      try {
+        const current = readCfg()
+        await outsideTransaction(ctx, function () {
+          return settings.update(ENTRY_ID, { aliyunCookie: "", refreshRequest: (current.refreshRequest || 0) + 1 })
+        })
+      } catch (e) {
+        legacyCleared = false
+        clearError = describeError(e)
+      }
+      if (!legacyCleared) {
+        await writeCaptureState("success", "Cookie 已保存到 DSH 凭据库，但清理旧版手动 Cookie 失败（旧值仍优先）：" + clearError)
+      }
+      refreshSoon(true).catch(function () {})
+    } catch (e) {
+      if (controller.signal.aborted || (e && (e.name === "AbortError" || e.captureCode === "cancelled"))) {
+        await writeCaptureState("cancelled", "已取消获取 Cookie")
+      } else {
+        await writeCaptureState("failed", (e && e.message) || String(e))
+      }
+    } finally {
+      if (captureController === controller) captureController = null
+      captureRun = null
+    }
+  }
+
+  function startAliCapture() {
+    if (captureRun) return captureRun
+    captureRun = runAliCapture()
+    return captureRun
+  }
+
   let autoDisposer = null
   function applyAutoRefresh() {
     if (autoDisposer) {
@@ -1005,6 +1113,12 @@ function applyImpl(ctx, config) {
     const prev = lastCfg
     lastCfg = next
     if (next.refreshMinutes !== prev.refreshMinutes) applyAutoRefresh()
+    // 千问 Cookie 一键获取：取消号 → 中止正在进行的捕获；请求号 → 启动一次捕获。
+    // 必须放在 activeProvider 的提前 return 之前，否则切源同帧的捕获请求会被跳过。
+    if (next.aliCaptureCancel !== prev.aliCaptureCancel) cancelAliCapture()
+    if (next.aliCaptureRequest !== prev.aliCaptureRequest) {
+      startAliCapture().catch(function () {})
+    }
     // 切源 = 立即拉新源（强制重抓，不吃 TTL）；在飞时排队补跑，保证切源诉求不被去重吞掉
     if (next.activeProvider !== prev.activeProvider) { refreshSoon(true); return }
     if (next.apiKey !== prev.apiKey || next.deepseekApiKey !== prev.deepseekApiKey
@@ -1018,12 +1132,15 @@ function applyImpl(ctx, config) {
 
   ctx.effect(function () {
     refreshAll().catch(function () {})
+    resetStaleCaptureState().catch(function () {})
     applyAutoRefresh()
     return function () {
       if (autoDisposer) {
         autoDisposer()
         autoDisposer = null
       }
+      // 插件卸载/热重载时中止抓取并让受控浏览器收尾（捕获引擎的 finally 会关闭浏览器、清理临时目录）。
+      cancelAliCapture()
       for (let i = 0; i < retryDisposers.length; i++) retryDisposers[i]()
       retryDisposers.length = 0
     }

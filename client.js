@@ -467,6 +467,10 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
     '.ocgu-msg[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}' +
     '.ocgu-msg[data-tone="muted"]{color:var(--dsw-alias-label-tertiary)}' +
     '@keyframes ocgu-msg-in{from{opacity:0}to{opacity:1}}' +
+    // 千问 Cookie 一键获取：进度/结果提示条（设置页）。
+    '.ocgu-capture{margin:4px 0 2px;padding:8px 10px;border-radius:var(--dsw-radius-sm,8px);font-size:12px;line-height:1.6;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}' +
+    '.ocgu-capture[data-tone="ok"]{color:var(--dsw-alias-state-success-primary)}' +
+    '.ocgu-capture[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}' +
     '.ocgu-err{margin:0;font-size:12px;line-height:1.5;color:var(--dsw-alias-state-error-primary)}' +
     '.ocgu-hint{margin:0;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-tertiary)}' +
     // 页面标题：对齐官方「Agent 预设」那页的标题层级（大字号 + 加粗）
@@ -979,6 +983,9 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       'unit.minute': '分钟',
       'btn.save': '保存',
       'btn.clear': '清空',
+      'btn.captureCookie': '一键获取 Cookie',
+      'btn.cancelCapture': '取消获取',
+      'title.captureCookie': '打开受控浏览器窗口登录千问控制台；登录成功后自动读取、验证并保存 Cookie（不读取日常浏览器）',
       'btn.resetPos': '重置位置',
       'btn.atDefault': '已在默认位置',
       'title.resetPos': '把浮窗放回默认位置（窗口左下角）',
@@ -1030,7 +1037,7 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       'float.noKey': '未配置 API Key：可在设置 → 多订阅余量查询 里填写，或写入 DSH 凭据库（点击刷新，拖动可移动位置）',
       'float.noKey.opencode': '未配置 OpenCode Go API Key：可在设置 → 多订阅余量查询 里填写，或写入 DSH 凭据库（点击刷新，拖动可移动位置）',
       'float.noKey.commandcode': '未配置 Command Code API Key：在设置 → 多订阅余量查询 里填写（Key 从 commandcode.ai/settings 获取）',
-      'float.noKey.aliyun': '未配置千问平台 Cookie：在设置 → 多订阅余量查询 里粘贴登录控制台后复制的整行 Cookie',
+      'float.noKey.aliyun': '未配置千问平台 Cookie：在设置 → 多订阅余量查询 → 通用设置里点「一键获取 Cookie」，或粘贴整行 Cookie',
       // ── 多订阅源（4.0.0）──
       'provider.aria': '用量源',
       'provider.opencode': 'OpenCode Go',
@@ -1067,7 +1074,15 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       'field.ccKey.hint': '点「保存」写入本插件在 DSH 凭据库的独立条目（不改共享 Key；不再写插件配置）· 清空/留空回退到 COMMANDCODE_API_KEY / 环境变量 · 当前 {mask} · Key 从 commandcode.ai/settings 获取',
       'field.aliCookie': '千问平台 Cookie',
       'field.aliCookie.hint': '点「保存」写入本插件在 DSH 凭据库的独立条目（不改共享 Cookie；不再写插件配置）· 清空/留空回退到 QIANWENAI_CONSOLE_COOKIE / 环境变量 · 当前 {mask}',
-      'field.aliCookie.steps': '获取：浏览器登录 platform.qianwenai.com 的 Token Plan 用量页 → F12 Network → 刷新 → 任一同域请求 → Request Headers → 复制整行 Cookie。会话过期后需重新登录并重抄。',
+      'field.aliCookie.steps': '获取：点「一键获取 Cookie」→ 在自动打开的本机浏览器窗口登录 platform.qianwenai.com（首次或会话过期后需重新登录一次）→ 自动验证并保存。也可手动获取：F12 Network → 刷新 → 任一同域请求 → Request Headers → 复制整行 Cookie。',
+      'capture.starting': '正在启动受控浏览器并打开千问控制台…',
+      'capture.waiting': '请在打开的浏览器窗口中完成登录（扫码或账号密码）；登录成功后会自动保存 Cookie。首次使用或会话过期后需要手动登录一次，请勿关闭该窗口。',
+      'capture.validating': '检测到千问控制台 Cookie，正在验证额度接口…',
+      'capture.saving': '验证通过，正在保存 Cookie…',
+      'capture.success': 'Cookie 已获取并保存到 DSH 凭据库，正在刷新用量。',
+      'capture.failed': '获取 Cookie 失败',
+      'capture.cancelled': '已取消获取 Cookie。',
+      'capture.running': '等待登录…',
       'field.aliToken': '千问 sec_token（可选兜底）',
       'field.aliToken.hint': '正常全自动获取（info.json）；仅在自动获取失败时手动兜底。点「保存」写入本插件在 DSH 凭据库的独立条目；会话过期时手配无效，请重抄 Cookie',
       'ph.cookie': 'a=…; b=…（整行 Cookie）',
@@ -1267,6 +1282,9 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       'unit.minute': 'min',
       'btn.save': 'Save',
       'btn.clear': 'Clear',
+      'btn.captureCookie': 'Get Cookie in one click',
+      'btn.cancelCapture': 'Cancel',
+      'title.captureCookie': 'Open a controlled browser window to sign in to the Qwen console; the Cookie is read, verified and saved automatically after sign-in (your everyday browser is never read)',
       'btn.resetPos': 'Reset position',
       'btn.atDefault': 'At default',
       'title.resetPos': 'Move the pill back to its default position (bottom-left of the window)',
@@ -1318,7 +1336,7 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       'float.noKey': 'No API key configured: add one in Settings → Multi Usage, or put it in the DSH credential store (click to refresh, drag to move)',
       'float.noKey.opencode': 'No OpenCode Go API key: add one in Settings → Multi Usage, or put it in the DSH credential store (click to refresh, drag to move)',
       'float.noKey.commandcode': 'No Command Code API key: add one in Settings → Multi Usage (get the key at commandcode.ai/settings)',
-      'float.noKey.aliyun': 'No Qwen console Cookie: paste the full Cookie header in Settings → Multi Usage after signing in to the console',
+      'float.noKey.aliyun': 'No Qwen console Cookie: in Settings → Multi Usage → General click "Get Cookie in one click", or paste the full Cookie header after signing in to the console',
       // ── Multi-provider (4.0.0) ──
       'provider.aria': 'Usage source',
       'provider.opencode': 'OpenCode Go',
@@ -1355,7 +1373,15 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       'field.ccKey.hint': 'Save writes this plugin\'s own DSH credential entry (shared keys untouched; no longer into plugin config) · empty/cleared falls back to COMMANDCODE_API_KEY / env · current {mask} · get the key at commandcode.ai/settings',
       'field.aliCookie': 'Qwen console Cookie',
       'field.aliCookie.hint': 'Save writes this plugin\'s own DSH credential entry (shared cookies untouched; no longer into plugin config) · empty/cleared falls back to QIANWENAI_CONSOLE_COOKIE / env · current {mask}',
-      'field.aliCookie.steps': 'How to get it: sign in to the Token Plan page on platform.qianwenai.com → F12 Network → refresh → any same-origin request → Request Headers → copy the whole Cookie line. Re-copy after the session expires.',
+      'field.aliCookie.steps': 'How to get it: click "Get Cookie in one click" → sign in to platform.qianwenai.com in the browser window that opens (needed on first use and after the session expires) → the Cookie is verified and saved automatically. Manual alternative: F12 Network → refresh → any same-origin request → Request Headers → copy the whole Cookie line.',
+      'capture.starting': 'Starting the controlled browser and opening the Qwen console…',
+      'capture.waiting': 'Sign in (QR code or password) in the browser window that just opened. The Cookie is saved automatically after sign-in. Manual sign-in is needed on first use and after the session expires; keep that window open.',
+      'capture.validating': 'Qwen console Cookie detected; verifying against the quota API…',
+      'capture.saving': 'Verified; saving the Cookie…',
+      'capture.success': 'Cookie captured and saved to the DSH credential store. Refreshing usage.',
+      'capture.failed': 'Could not get the Cookie',
+      'capture.cancelled': 'Cookie capture cancelled.',
+      'capture.running': 'Waiting for sign-in…',
       'field.aliToken': 'Qwen sec_token (optional fallback)',
       'field.aliToken.hint': 'Normally fetched automatically (info.json); manual fallback only. Save writes this plugin\'s own DSH credential entry. Useless when the session expired — re-copy the Cookie instead',
       'ph.cookie': 'a=…; b=… (full Cookie header)',
@@ -2929,6 +2955,20 @@ function SettingsPage(props) {
     var value = nsValue(view);
     var pv = pvOf(value);
     var usage = pv.usage && typeof pv.usage === 'object' ? pv.usage : {};
+    // 千问 Cookie 一键获取状态（宿主回写到设置快照）：仅用于展示；按钮/取消只递增请求号。
+    var capState = String(value.aliCaptureState || 'idle');
+    var capBusy = capState === 'starting' || capState === 'waiting' || capState === 'validating' || capState === 'saving';
+    var capLabel = capState === 'starting' ? t('capture.starting')
+      : capState === 'waiting' ? t('capture.waiting')
+      : capState === 'validating' ? t('capture.validating')
+      : capState === 'saving' ? t('capture.saving')
+      : capState === 'success' ? t('capture.success')
+      : capState === 'cancelled' ? t('capture.cancelled')
+      : '';
+    var capText = capState === 'failed'
+      ? t('capture.failed') + (value.aliCaptureMessage ? ': ' + value.aliCaptureMessage : '')
+      : capLabel;
+    var capTone = capState === 'success' ? 'ok' : capState === 'failed' ? 'error' : '';
 
     var apply = function (nv) {
       setView(nv);
@@ -3194,6 +3234,22 @@ function SettingsPage(props) {
         afterCredentialChange(rowId, def, t('msg.cleared'));
       }).catch(function (e) {
         say(rowId, t('msg.saveFailed', { err: (e && e.message) || String(e) }), 'error');
+      });
+    };
+    // 千问 Cookie 一键获取（4.1.0）：只递增请求号；宿主负责启动受控浏览器、校验并写入 DSH 凭据库，
+    // 进度通过 aliCaptureState / aliCaptureMessage 回写到设置快照里。
+    var captureAliCookie = function () {
+      var cur = nsValue(viewRef.current);
+      updateNs(remote, viewRef.current, { aliCaptureRequest: (cur.aliCaptureRequest || 0) + 1 }, function (err, nv) {
+        if (err || !nv) { say('aliCookie', t('msg.saveFailed', { err: err || t('msg.unknownErr') }), 'error'); return; }
+        apply(nv);
+      });
+    };
+    var cancelAliCookieCapture = function () {
+      var cur = nsValue(viewRef.current);
+      updateNs(remote, viewRef.current, { aliCaptureCancel: (cur.aliCaptureCancel || 0) + 1 }, function (err, nv) {
+        if (err || !nv) { say('aliCookie', t('msg.saveFailed', { err: err || t('msg.unknownErr') }), 'error'); return; }
+        apply(nv);
       });
     };
     // 切换激活源：宿主立即拉新源（force）；本地视图即时切换（各源历史快照独立保留）
@@ -4303,6 +4359,14 @@ function SettingsPage(props) {
             'aria-label': 'Qianwen console Cookie'
           }),
           React.createElement('button', {
+            key: 'g', onClick: captureAliCookie, className: 'ocgu-btn', 'data-kind': 'outline',
+            disabled: capBusy, title: t('title.captureCookie'), 'aria-label': t('btn.captureCookie')
+          }, capBusy ? t('capture.running') : t('btn.captureCookie')),
+          capBusy ? React.createElement('button', {
+            key: 'x', onClick: cancelAliCookieCapture, className: 'ocgu-btn', 'data-kind': 'link',
+            title: t('btn.cancelCapture'), 'aria-label': t('btn.cancelCapture')
+          }, t('btn.cancelCapture')) : null,
+          React.createElement('button', {
             key: 's', onClick: function () { saveKey('aliCookie'); }, className: 'ocgu-btn', 'data-kind': 'outline'
           }, t('btn.save')),
           React.createElement('button', {
@@ -4311,6 +4375,9 @@ function SettingsPage(props) {
         ],
         nowrap: true
       }),
+      capState !== 'idle' && capText ? React.createElement('div', {
+        className: 'ocgu-capture', 'data-tone': capTone, role: 'status', 'aria-live': 'polite'
+      }, capText) : null,
       React.createElement('div', { className: 'ocgu-hint', style: { margin: '2px 0 8px' } }, t('field.aliCookie.steps')),
       // 千问 sec_token（可选兜底；正常全自动从 info.json 取）
       React.createElement(FieldRow, {
