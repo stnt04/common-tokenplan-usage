@@ -65,7 +65,7 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
     '.ocgu-bal[data-balwarn="true"]{color:var(--dsw-alias-state-warn-primary)}' +
     '.ocgu-sep{flex:none;width:1px;height:13px;background:var(--dsw-alias-border-l2);margin-right:3px}' +
     // 悬停临时浮层：余额 + 三条进度（窗口名与重置倒计时同一行、左名右时）；百分比做成贴在进度位置的圆形数字钮
-    '.ocgu-tip{position:absolute;left:0;z-index:6;pointer-events:auto;display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:14px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);font-size:11.5px;line-height:1.3;white-space:nowrap;width:232px;animation:ocgu-tip-in .12s ease-out}' +
+    '.ocgu-tip{box-sizing:border-box;position:absolute;left:0;z-index:6;pointer-events:auto;display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:14px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);font-size:11.5px;line-height:1.3;white-space:nowrap;width:262px;animation:ocgu-tip-in .12s ease-out}' +
     '.ocgu-tip[data-pos="down"]{top:calc(100% + 8px)}' +
     '.ocgu-tip[data-pos="up"]{bottom:calc(100% + 8px)}' +
     // 水平方向：默认与浮窗左对齐、向右展开；浮窗靠近窗口右缘时改为右对齐、向左展开，
@@ -1974,8 +1974,6 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
     var tipRightState = React.useState(false);
     var tipRight = tipRightState[0];
     var setTipRight = tipRightState[1];
-    var TIP_W = 232; // 与 CSS 中 .ocgu-tip 的 width 保持一致
-
     var rootRef = React.useRef(null);
     var dragRef = React.useRef(null);
     var viewRef = React.useRef(null);
@@ -1986,6 +1984,7 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
     var revealRef = React.useRef(null);
     var refreshCancelRef = React.useRef(null);
     var cardElRef = React.useRef(null);
+    var tipElRef = React.useRef(null);
     var cfgRef = React.useRef(DEFAULT_ANCHORS);
     // 刷新反馈：跟踪宿主写入的 lastUpdated（出结果）/ refreshRequest（手动触发）/ refreshTick（开始拉取）
     var seenUpdatedRef = React.useRef(null);
@@ -2109,6 +2108,85 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       node.style.top = p.y + 'px';
       node.style.right = 'auto';
       node.style.bottom = 'auto';
+    });
+
+    // 悬停浮层定位：用真实 DOM 尺寸判断上下/左右是否放得下，不能用固定估值。
+    // 千问源的档位/额度/走势图/错误行会让浮层高度变化很大（可能超过 400px），
+    // 旧逻辑只按「底部 + 140px」估算，常常在下方明显不够时仍向下展开而被视口裁掉。
+    // 这里在每次渲染后（含 hover 展开、数据刷新导致的内容变高、窗口缩放）：
+    //   1) 先清掉上一轮的限高/偏移，量出浮层自然尺寸；
+    //   2) 下方放得下 → 向下；否则上方放得下 → 向上；两边都不够 → 选空间更大的一侧；
+    //   3) 选中的一侧空间仍不足以容纳全部内容时，限高在可用空间内并开启纵向滚动，
+    //      保证末尾内容（走势图、错误行等）始终可达，不会再被窗口下缘裁掉。
+    //   4) 水平同理：左侧放不下则右对齐向左展开；仍溢出时用内联偏移夹回视口左右边距。
+    React.useLayoutEffect(function () {
+      var node = rootRef.current;
+      var tip = tipElRef.current;
+      if (!node) return;
+      if (!tip) {
+        // 浮层已收起：方向复位，下次悬停从干净状态重新测量。
+        if (tipUp) setTipUp(false);
+        if (tipRight) setTipRight(false);
+        return;
+      }
+      var docEl = document.documentElement;
+      var vw = window.innerWidth || (docEl && docEl.clientWidth) || 0;
+      var vh = window.innerHeight || (docEl && docEl.clientHeight) || 0;
+      if (!vw || !vh) return;
+      var rootRect = node.getBoundingClientRect();
+      // 浮窗整体可能带 transform: scale()；用实测比例把「视觉 px」换算回「布局 px」。
+      var scale = node.offsetWidth > 0 ? rootRect.width / node.offsetWidth : 1;
+      if (!(scale > 0)) scale = 1;
+      var gap = 8 * scale; // CSS: top/bottom: calc(100% + 8px)
+      var margin = 8;      // 视口边缘最小留白（视觉 px）
+      // 清除上一轮的内联约束后再量自然尺寸（元素可能被复用）。
+      var prevScrollTop = tip.scrollTop;
+      tip.style.maxHeight = '';
+      tip.style.overflowY = '';
+      tip.style.left = '';
+      tip.style.right = '';
+      var natural = tip.getBoundingClientRect();
+      var h = natural.height;
+      var w = natural.width;
+      if (!h || !w) return;
+      // ── 垂直方向 ──
+      var below = vh - margin - (rootRect.bottom + gap);
+      var above = rootRect.top - gap - margin;
+      var placeUp;
+      if (h <= below + 0.5) placeUp = false;
+      else if (h <= above + 0.5) placeUp = true;
+      else placeUp = above > below;
+      if (tipUp !== placeUp) setTipUp(placeUp);
+      var room = Math.max(0, placeUp ? above : below);
+      if (h > room + 0.5) {
+        // 一侧空间不足（例如很矮的窗口）：限高并允许滚动，保证内容完整可达。
+        var maxLayout = Math.max(48, (room - 1) / scale);
+        tip.style.maxHeight = maxLayout + 'px';
+        tip.style.overflowY = 'auto';
+        tip.style.overflowX = 'hidden';
+        tip.style.overscrollBehavior = 'contain';
+        // 内容刷新（每 20s tick / 数据更新）时会重跑本效果：保留用户已滚动的阅读位置。
+        if (prevScrollTop) tip.scrollTop = prevScrollTop;
+      }
+      // ── 水平方向 ──
+      var rightSpace = vw - margin - rootRect.left;
+      var leftSpace = rootRect.right - margin;
+      var placeRight;
+      if (w <= rightSpace + 0.5) placeRight = false;
+      else if (w <= leftSpace + 0.5) placeRight = true;
+      else placeRight = leftSpace > rightSpace;
+      if (tipRight !== placeRight) setTipRight(placeRight);
+      // 仅当本次渲染的 data-align 已与目标方向一致时才写内联偏移，
+      // 否则等 setTipRight 触发的下一轮布局效果再夹取（避免把上一方向的内联样式带过去）。
+      if (placeRight === tipRight) {
+        if (!placeRight && rootRect.left < margin) {
+          // 左对齐时贴到视口右缘：整块向右推回边距内（CSS left:0 → 内联 left）。
+          tip.style.left = ((margin - rootRect.left) / scale) + 'px';
+        } else if (placeRight && rootRect.right > vw - margin) {
+          // 右对齐时贴到视口左缘：整块向左推回边距内（CSS right:0 → 内联 right）。
+          tip.style.right = ((rootRect.right - (vw - margin)) / scale) + 'px';
+        }
+      }
     });
 
     // 视口尺寸 / 输入框卡片尺寸变化 → 重算（右侧栏开合、对话宽度调整都会改卡片宽度）
@@ -2431,7 +2509,7 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       var tipShowQuota = value.tipShowQuota !== false;
       var tipShowPace = value.tipShowPace !== false;
       children.push(React.createElement('div', {
-        key: 'tip', className: 'ocgu-tip', 'data-pos': tipUp ? 'up' : 'down', 'data-align': tipRight ? 'right' : 'left',
+        key: 'tip', ref: tipElRef, className: 'ocgu-tip', 'data-pos': tipUp ? 'up' : 'down', 'data-align': tipRight ? 'right' : 'left',
         // 与浮窗同相位（loading/ok/error）：刷新时浮层边框与浮窗同步闪烁；鼠标进入浮层续命
         'data-state': refreshState,
         onMouseEnter: holdHover,
@@ -2527,14 +2605,6 @@ window.__ModuleLoader__.load({ id: 'common-tokenplan-usage', factory: (require) 
       title: title,
       onPointerDown: onPointerDown,
       onMouseEnter: function () {
-        var el = rootRef.current;
-        if (el && typeof el.getBoundingClientRect === 'function') {
-          var r = el.getBoundingClientRect();
-          // 贴近视口底部时向上展开，避免浮层被裁掉
-          setTipUp(r.bottom + 140 > (window.innerHeight || 0));
-          // 浮层默认从浮窗左缘向右铺开；右侧放不下 232px 时改为右对齐向左铺开
-          setTipRight(r.left + TIP_W + 8 > (window.innerWidth || 0));
-        }
         holdHover();
       },
       onMouseLeave: releaseHover

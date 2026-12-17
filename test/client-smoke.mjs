@@ -21,6 +21,22 @@ if (firstConditionalReturn < 0 || measurementHook < 0 || measurementHook > first
   throw new Error('PaceChart 的 useLayoutEffect 必须位于 forecast===null 的提前 return 之前（React Hooks 规则）');
 }
 
+// --- 静态守卫：悬停浮层必须按真实 DOM 尺寸上下翻转，不得保留固定的 140px 估算 ---
+if (code.includes('r.bottom + 140 >')) throw new Error('悬停浮层仍在使用固定的 140px 高度估算（下方空间不够时不会翻转）');
+for (const token of [
+  'var tipElRef = React.useRef(null);',
+  "ref: tipElRef, className: 'ocgu-tip'",
+  'var natural = tip.getBoundingClientRect();',
+  'var below = vh - margin - (rootRect.bottom + gap);',
+  'var above = rootRect.top - gap - margin;',
+  'if (tipUp !== placeUp) setTipUp(placeUp);',
+  'if (tipRight !== placeRight) setTipRight(placeRight);',
+  "tip.style.maxHeight = maxLayout + 'px';",
+  "tip.style.overflowY = 'auto';",
+]) {
+  if (!code.includes(token)) throw new Error('悬停浮层定位守卫缺失: ' + token);
+}
+
 // --- 以假宿主执行浏览器 bundle ---
 let definition = null;
 const styleTags = [];

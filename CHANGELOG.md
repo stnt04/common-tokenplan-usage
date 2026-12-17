@@ -1,3 +1,14 @@
+## 4.1.1
+
+### 修复：悬停浮层在窗口底部被裁切
+- 旧逻辑在 `mouseenter` 时只用固定估值 `r.bottom + 140 > innerHeight` 决定是否向上展开；千问源的档位、额度、走势图与错误行会让浮层实际高度远超 140px，导致下方空间已经不够时仍向下展开并被窗口/视口下缘截断。
+- 改为每次渲染后在 `useLayoutEffect` 中用浮层真实 DOM 尺寸判断：下方放得下就向下，否则上方放得下就向上；上下都放不下时选可用空间更大的一侧。选中一侧仍不足时，按实测比例（兼容浮窗 `transform: scale()`）换算可用高度并设置 `max-height + overflow-y: auto`，保证末尾内容可滚动到达。
+- 水平方向同样改为按实测宽度选择左/右对齐；两侧都贴边时用内联偏移夹回视口留白内。数据刷新导致浮层变高、窗口缩放时都会重新测量并调整。
+- `.ocgu-tip` 改为 `box-sizing: border-box; width: 262px`（与原来 232px 内容宽 + 28px 内边距 + 2px 边框的视觉宽度一致），使 `max-height` 计算包含内边距和边框；`client-smoke` 移除旧 140px 估算并新增定位逻辑静态守卫。
+
+### English
+- Fixed the hover popover being clipped at the bottom of the window on tall content (e.g. Qwen quota/pace rows). Replaced the hard-coded `+ 140px` direction heuristic with post-render measurement of the real popover and root rectangles: open downward when it fits, otherwise upward when that fits, otherwise use the side with more room; when the chosen side is still too short, constrain `max-height` (accounting for the pill's CSS scale) with vertical scrolling. Horizontal alignment now uses the measured width with viewport clamping. `.ocgu-tip` uses border-box sizing at the same visual width, and `client-smoke` guards the new positioning logic.
+
 ## 4.1.0
 
 ### 新功能：千问 Cookie 一键获取
